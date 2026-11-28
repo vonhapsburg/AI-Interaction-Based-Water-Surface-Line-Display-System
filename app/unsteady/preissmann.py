@@ -261,6 +261,19 @@ def run(L=10000.0, b=5.0, m=0.0, n=0.015, i0=0.001,
     for _st in structs:
         _st["a_now"] = float(struct_a(_st, 0.0))
 
+    # 宽顶堰：先判断下游是否已跌到堰顶以下（急流），缓流模块不适用
+    for _st in structs:
+        if _st.get("type") != "weir":
+            continue
+        _crest_abs = _st["z_s"] - i0 * _st["x"]
+        _tail_abs = h_dn - i0 * L
+        if _tail_abs < _crest_abs - 0.05:
+            _need = _st["z_s"] + i0 * (L - _st["x"]) + 0.1
+            raise ValueError(
+                "堰后为急流：下游水面 %.2f m 低于堰顶 %.2f m，当前缓流模块不支持。"
+                "请把下游水位设到 %.2f m 以上，或改用淹没出流预设。"
+                % (_tail_abs, _crest_abs, _need))
+
     # 宽顶堰：用稳态回水剖面做初场，避免高水头 t=0 突加
     for _st in structs:
         if _st.get("type") != "weir":

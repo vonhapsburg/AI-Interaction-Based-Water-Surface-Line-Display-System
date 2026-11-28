@@ -464,7 +464,7 @@ window.addEventListener("unhandledrejection", function(e){
             <div class="field"><label>堰顶高程 z_c (m)</label><input id="weirZ" type="number" step="0.1" value="0.5"></div>
             <div class="field"><label>流量系数 C</label><input id="weirC" type="number" step="0.01" value="0.35"></div>
           </div>
-          <div class="hintline">堰顶为控制断面；自由出流 Q=C·b_w·H^(3/2)，淹没时按系数折减。下游急流不支持。</div>
+          <div class="hintline">堰顶为控制断面；自由出流 Q=C·b_w·H^(3/2)，淹没时按系数折减。下游水面低于堰顶属于急流，本模块会拒绝计算，请提高下游水位或改用淹没预设。</div>
         </div>
 
         <button id="run">计算</button>
@@ -2795,11 +2795,25 @@ function drawWeirZoom(R){
   ctx.beginPath(); ctx.moveTo(X(xw), pad.t); ctx.lineTo(X(xw), h - pad.b); ctx.stroke();
   ctx.fillStyle = "#2f7d54"; ctx.font = "600 10.5px sans-serif"; ctx.textAlign = "center";
   ctx.fillText("堰顶 z_c=" + g.z_s.toFixed(2) + " m", X(xw), pad.t - 6);
+  // 堰顶临界水深 hk=2/3 H0
+  const hk = (g.H0 || 0) * 2 / 3;
+  const zCrest = g.z_s - i0 * xw;
+  ctx.save();
+  ctx.setLineDash([5, 3]); ctx.strokeStyle = "#6a4c93"; ctx.lineWidth = 1.4;
+  ctx.beginPath(); ctx.moveTo(X(xa), Y(zCrest)); ctx.lineTo(X(xw), Y(zCrest)); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(X(xw), Y(zCrest)); ctx.lineTo(X(xw), Y(zCrest + hk)); ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle = "#6a4c93"; ctx.beginPath();
+  ctx.arc(X(xw), Y(zCrest + hk), 3.4, 0, 2 * Math.PI); ctx.fill();
+  ctx.font = "600 10.5px sans-serif"; ctx.textAlign = "left";
+  ctx.fillText("hk=2/3H0=" + hk.toFixed(2) + " m", X(xw) + 8, Y(zCrest + hk) - 6);
+  ctx.restore();
   ctx.fillStyle = "#5b6b7b"; ctx.font = "11px sans-serif";
   ctx.textAlign = "center"; ctx.fillText("里程 (m)", (pad.l+w-pad.r)/2, h-10);
   const note = $("#weirZoomNote");
   if(note) note.textContent = "窗口 ±" + Math.round(win) + " m；H0=" + g.H0 +
-    " m，hk=2/3H0=" + (g.H0*2/3).toFixed(2) + " m；状态 " + g.regime + "。";
+    " m，hk=2/3H0=" + (g.H0*2/3).toFixed(2) + " m；状态 " + g.regime +
+    "。缓流近似；下游低于堰顶时会被拒绝计算。";
 }
 
 function drawCharChart(r){

@@ -47,8 +47,8 @@ def main():
               d.get("mass_err", 1) < 0.005, d.get("mass_err"))
 
     # 2) 堰顶抬高：上游水位应上升
-    lo = run(10, zs=0.2)["structures"][-1]["hu"][-1]
-    hi = run(10, zs=0.8)["structures"][-1]["hu"][-1]
+    lo = run(10, zs=0.2, hd=2.2)["structures"][-1]["hu"][-1]
+    hi = run(10, zs=0.8, hd=2.2)["structures"][-1]["hu"][-1]
     check("堰顶抬高后上游水位上升", hi > lo + 0.3, (lo, hi))
 
     # 3) 淹没出流：下游高水位 → 堰上水位抬高、淹没系数 <1
