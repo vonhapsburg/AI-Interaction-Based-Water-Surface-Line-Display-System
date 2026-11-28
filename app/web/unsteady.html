@@ -1657,9 +1657,35 @@ async function runOpt(){
     if(btn){ btn.disabled = false; btn.textContent = "开始寻优"; }
   }
 }
+function weirNeedTailwater(){
+  const L = +$("#L").value;
+  const i0 = +$("#i0").value;
+  const sPct = +$("#weirS").value;
+  const zc = +$("#weirZ").value;
+  const xw = L * sPct / 100;
+  return zc + i0 * (L - xw) + 0.15;
+}
+
+function ensureWeirTailwater(){
+  const el = $("#hdn");
+  if(!el) return;
+  const raw = (el.value || "").trim();
+  const cur = raw === "auto" ? null : +raw;
+  const need = weirNeedTailwater();
+  if(!isFinite(need)) return;
+  if(cur == null || !isFinite(cur) || cur < need){
+    el.value = need.toFixed(2);
+    if(typeof refreshHnHint === "function") refreshHnHint();
+    setMsg("宽顶堰需要缓流尾水：下游水位已从 " +
+      (raw === "auto" ? "auto" : Number(cur).toFixed(2) + " m") +
+      " 调到 " + need.toFixed(2) + " m，可手动修改。", "ok");
+  }
+}
+
 function onStructToggle(checked, boxId){
   const box = $(boxId);
   if(box) box.style.display = checked ? "" : "none";
+  if(checked && boxId === "#weirBox") ensureWeirTailwater();
   if(checked && currentModel() !== "preissmann"){
     mode = "engineering";
     document.querySelectorAll("#modeSeg button").forEach(b=>b.classList.toggle("on", b.dataset.mode==="engineering"));

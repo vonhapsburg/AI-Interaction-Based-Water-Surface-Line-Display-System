@@ -35,7 +35,9 @@ def main():
     check("⑤ 堰分支", "drawWeirGate" in html and 'g.type === "weir"' in html)
     check("预设含堰", 'data-p="weir_free"' in html and 'data-p="weir_sub"' in html)
     check("堰/二闸勾选后自动计算", "function onStructToggle" in html
-          and "runCase();" in html.split("function onStructToggle")[1][:600])
+          and "runCase();" in html.split("function onStructToggle")[1][:800])
+    check("选堰自动给缓流尾水", "function ensureWeirTailwater" in html
+          and "weirNeedTailwater" in html)
 
     r = post("/api/unsteady/chat",
              {"text": "加一座宽顶堰，堰宽6米，堰顶0.5米，堰位60%"})
