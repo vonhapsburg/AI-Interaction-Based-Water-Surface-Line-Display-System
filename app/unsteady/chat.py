@@ -494,7 +494,7 @@ def chips(text, params=None, summary="", limit=3):
     _has_weir = bool(_weir) or any((x or {}).get("type") == "weir" for x in
                                    ((params or {}).get("gate") or {}).get("structures") or [])
     if _has_weir:
-        out.extend(["堰顶抬高到0.8米会怎样？", "下游水位调到3.8米看淹没", "去掉宽顶堰"])
+        out.extend(["堰顶抬高到0.8米会怎样？", "下游水位调到3.8米看淹没", "随机宽顶堰试一下"])
     if _arr:
         if len(_arr) >= 2:
             out.extend(["第二座闸再关小一点", "两座闸怎么错峰？", "随机双闸试一下"])

@@ -29,7 +29,7 @@ from agent.merge import merge, turn, missing_of   # noqa: E402
 from agent import llm, adapter, legality, chat as chatmod, generator   # noqa: E402
 import gvf_core                                   # noqa: E402
 
-BUILD_ID = "2026-11-28-gate38"
+BUILD_ID = "2026-11-28-gate39"
 STATE = {"slots": {}, "texts": [], "raws": [], "chat": []}
 CACHE = {"params": None, "result": None}
 LOCK = threading.Lock()
@@ -928,6 +928,95 @@ class Handler(SimpleHTTPRequestHandler):
                 want_gates = max(0, min(want_gates, 2))
                 want_gate = want_gates > 0
 
+                # 随机宽顶堰：单独生成，保证下游缓流、可算
+                if body.get("weir"):
+                    from unsteady import preissmann as _up
+                    picked = None
+                    for _ in range(80):
+                        _L = float(_rd.choice([2000, 3000, 5000]))
+                        _b = round(_rd.uniform(4.0, 8.0), 1)
+                        _m = 0.0
+                        _n = round(_rd.uniform(0.012, 0.020), 3)
+                        _i0 = round(_rd.uniform(0.0006, 0.0012), 4)
+                        _Q0 = round(_rd.uniform(5.0, 15.0), 1)
+                        _Qp = round(_Q0 * _rd.uniform(1.5, 2.2), 1)
+                        _tp = float(_rd.choice([0.5, 1.0, 1.5]))
+                        _tb = round(_tp + _rd.uniform(1.0, 2.0), 1)
+                        _te = max(6.0, round(_tb * 2.0, 1))
+                        _s = round(_rd.uniform(35.0, 75.0), 1)
+                        _bw = round(_b * _rd.uniform(0.7, 1.1), 1)
+                        _z = round(_rd.uniform(0.2, 1.2), 2)
+                        _C = round(_rd.uniform(0.33, 0.37), 2)
+                        _xw = _L * _s / 100.0
+                        _need = _z + _i0 * (_L - _xw) + 0.15
+                        _hd = round(_need + _rd.uniform(0.3, 1.5), 2)
+                        _w = {"type": "weir", "s_pct": _s, "b_w": _bw,
+                              "z_s": _z, "C": _C}
+                        try:
+                            _rr = _up.run(L=_L, b=_b, m=_m, n=_n, i0=_i0,
+                                          Q0=_Q0, Qpeak=_Qp,
+                                          t_peak=_tp * 3600.0,
+                                          t_base=_tb * 3600.0,
+                                          t_end=min(_te, 4.0) * 3600.0,
+                                          h_dn=_hd, Nx=31,
+                                          gate={"structures": [_w]})
+                            _d = _rr["diagnostics"]
+                            if _d.get("status") != "ok" or _d.get("newton_failed", 0) > 0:
+                                continue
+                            if _d.get("mass_err", 1) > 0.01:
+                                continue
+                            _pk = max(float(st["peak_Q"]) for st in _rr["stations"])
+                            if _pk > _Qp * 1.35:
+                                continue
+                        except Exception:
+                            continue
+                        picked = {"mode": "engineering", "L": _L, "b": _b,
+                                  "m": _m, "n": _n, "i0": _i0,
+                                  "Q0": _Q0, "Qpeak": _Qp, "tp": _tp,
+                                  "tb": _tb, "te": _te, "Nx": 81,
+                                  "hdn": _hd, "weir": _w,
+                                  "h_n": round(float(us.normal_depth(_b, _m, _n, _i0, _Q0)), 4)}
+                        break
+                    if picked is None:
+                        # 兜底：极端抽样连续失败时，用安全模板再随机化
+                        _fallbacks = [
+                            (3000, 6, 0.001, 10, 18, 60, 6, 0.4, 4.0),
+                            (3000, 6, 0.001, 8, 15, 50, 5, 0.3, 3.5),
+                            (5000, 7, 0.0008, 10, 20, 70, 7, 0.5, 5.0),
+                        ]
+                        for _L, _b, _i0, _Q0, _Qp, _s, _bw, _z, _hd in _fallbacks:
+                            _n, _m = 0.015, 0.0
+                            _w = {"type": "weir", "s_pct": _s, "b_w": _bw,
+                                  "z_s": _z, "C": 0.35}
+                            try:
+                                _rr = _up.run(L=_L, b=_b, m=_m, n=_n, i0=_i0,
+                                              Q0=_Q0, Qpeak=_Qp,
+                                              t_peak=3600.0, t_base=7200.0,
+                                              t_end=6 * 3600.0, h_dn=_hd,
+                                              Nx=31, gate={"structures": [_w]})
+                                if _rr["diagnostics"].get("status") != "ok":
+                                    continue
+                            except Exception:
+                                continue
+                            picked = {"mode": "engineering", "L": float(_L),
+                                      "b": float(_b), "m": 0.0, "n": _n,
+                                      "i0": _i0, "Q0": float(_Q0),
+                                      "Qpeak": float(_Qp), "tp": 1.0,
+                                      "tb": 2.0, "te": 8.0, "Nx": 81,
+                                      "hdn": float(_hd), "weir": _w,
+                                      "h_n": round(float(us.normal_depth(
+                                          _b, _m, _n, _i0, _Q0)), 4)}
+                            break
+                    if picked is None:
+                        return self._json({"ok": False, "error": "随机宽顶堰生成失败，请重试"})
+                    params = {k: picked[k] for k in
+                              ("mode", "L", "b", "m", "n", "i0", "Q0", "Qpeak",
+                               "tp", "tb", "te", "Nx", "hdn", "weir")}
+                    out = {"ok": True, "params": params, "weir": picked["weir"],
+                           "h_n": picked.get("h_n")}
+                    out.update(params)
+                    return self._json(out)
+
                 picked = None
                 for _ in range(40):
                     L = float(_rd.choice([2000, 3000, 5000, 8000, 10000]))
@@ -1300,7 +1389,9 @@ class Handler(SimpleHTTPRequestHandler):
                     return self._json({"act": "gate_set", "gate": _g,
                                        "reply": "已识别闸门参数：" + "，".join(_bits)})
 
-                # 随机算例/随机单闸/随机双闸：不经过模型，直接交给前端生成
+                # 随机算例/随机单闸/随机双闸/随机宽顶堰：不经过模型，直接交给前端生成
+                if re.search(r"随机宽顶堰|随机堰", text):
+                    return self._json({"act": "random", "weir": True})
                 if re.search(r"随机双闸|双闸随机", text):
                     return self._json({"act": "random", "gates": 2})
                 if re.search(r"随机单闸|随机闸门|单闸随机", text):

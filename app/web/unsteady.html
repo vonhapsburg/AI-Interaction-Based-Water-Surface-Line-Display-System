@@ -399,9 +399,12 @@ window.addEventListener("unhandledrejection", function(e){
           <button class="preset eng" data-p="two_gate_stagger">双闸错峰</button>
           <button class="preset eng" data-p="weir_free">堰自由出流</button>
           <button class="preset eng" data-p="weir_sub">堰淹没转换</button>
+          <button class="preset eng" data-p="gate_weir">闸-堰联合演进</button>
+          <button class="preset eng" data-p="gate_weir_gate">闸-堰-闸联合演进</button>
           <button class="preset rand" id="randBtn" type="button">🎲 随机算例</button>
           <button class="preset rand" id="randGateBtn" type="button">🎲 随机单闸</button>
           <button class="preset rand" id="randTwoBtn" type="button">🎲 随机双闸</button>
+          <button class="preset rand" id="randWeirBtn" type="button">🎲 随机宽顶堰</button>
         </div>
         <div class="note" id="modelNote" style="margin:0 0 10px;">
           <b>教学模式</b>：扩散波（忽略惯性项），算得快，用来讲清“一族曲线 / 削峰 / 绳套”。
@@ -1187,6 +1190,7 @@ async function refreshChips(text){
         const b = document.createElement("button");
         b.className = "chip"; b.type = "button"; b.textContent = t;
         b.addEventListener("click", ()=>{
+          if(t.includes("随机宽顶堰") || t.includes("随机堰")){ randomCase(3); return; }
           if(t.includes("随机双闸")){ randomCase(2); return; }
   if(t.includes("随机单闸") || t.includes("随机闸门")){ randomCase(1); return; }
           if(t.includes("随机算例")){ randomCase(0); return; }
@@ -2054,8 +2058,8 @@ async function sendChat(){
       applyGatePatch(r.gate || {});
       refreshChips(text);
     }else if(r.act === "random"){
-      const _m = (r.gates != null) ? +r.gates : (r.gate ? 1 : 0);
-      wait.textContent = "正在生成随机" + (_m === 2 ? "双闸" : (_m === 1 ? "单闸" : "")) + "算例…";
+      const _m = r.weir ? 3 : ((r.gates != null) ? +r.gates : (r.gate ? 1 : 0));
+      wait.textContent = "正在生成随机" + (_m === 3 ? "宽顶堰" : (_m === 2 ? "双闸" : (_m === 1 ? "单闸" : ""))) + "算例…";
       refreshChips(text);
       await randomCase(_m);
     }else{
@@ -2111,7 +2115,14 @@ const PRESETS = {
   weir_free: {mode:"engineering", L:2000, b:5, m:0, n:0.015, i0:0.001, Q0:10, Qpeak:20, tp:1, tb:2, te:8, hdn:1.5,
                Nx:81, weir:{s:60,bw:5,z:0.5,C:0.35}},
   weir_sub:  {mode:"engineering", L:2000, b:5, m:0, n:0.015, i0:0.001, Q0:10, Qpeak:20, tp:1, tb:2, te:8, hdn:3.8,
-               Nx:81, weir:{s:60,bw:5,z:0.5,C:0.35}}
+               Nx:81, weir:{s:60,bw:5,z:0.5,C:0.35}},
+  gate_weir: {mode:"engineering", L:3000, b:6, m:0, n:0.015, i0:0.001, Q0:10, Qpeak:20, tp:1, tb:2, te:10, hdn:4.2,
+               Nx:101, gate:{s:30,b:6,z:0,mu:0.62,a0:1.0,a1:0.5,tc:1.0,tr:0.5},
+               weir:{s:70,bw:6,z:0.3,C:0.35}},
+  gate_weir_gate: {mode:"engineering", L:6000, b:6, m:0, n:0.015, i0:0.001, Q0:10, Qpeak:20, tp:1, tb:2, te:10, hdn:4.5,
+               Nx:121, gate:{s:20,b:6,z:0,mu:0.62,a0:1.0,a1:0.5,tc:1.0,tr:0.5},
+               gate2:{s:50,b:6,z:0,mu:0.62,a0:1.0,a1:0.6,tc:1.5,tr:0.5},
+               weir:{s:75,bw:6,z:0.3,C:0.35}}
 };
 
 function applyPreset(key){
@@ -2369,10 +2380,12 @@ function hideBusy(){ $("#busy").style.display = "none"; clearInterval(busyTimer)
 /* ---------------- 随机算例 ---------------- */
 async function randomCase(mode){
   mode = +mode || 0;
-  const btn = mode === 2 ? $("#randTwoBtn") : (mode === 1 ? $("#randGateBtn") : $("#randBtn"));
+  const btn = mode === 3 ? $("#randWeirBtn") :
+    (mode === 2 ? $("#randTwoBtn") : (mode === 1 ? $("#randGateBtn") : $("#randBtn")));
   if(btn) btn.disabled = true;
   try{
-    const r = await postJSON("/api/unsteady/random", { gates: mode });
+    const r = await postJSON("/api/unsteady/random",
+      mode === 3 ? { gates: 0, weir: true } : { gates: mode });
     if(!r.ok){ setMsg("随机算例失败：" + (r.error || ""), "err"); return; }
     const p = r.params || r;
     if(!p || !p.mode){ setMsg("随机算例返回结构异常：" + JSON.stringify(r).slice(0, 120), "err"); return; }
@@ -2386,6 +2399,23 @@ async function randomCase(mode){
     set("#hdn", p.hdn);
     const gon = $("#gateOn"), gbox = $("#gateBox");
     const g2on = $("#gate2On"), g2box = $("#gate2Box");
+    const won = $("#weirOn"), wbox = $("#weirBox");
+    if(p.weir){
+      if(gon) gon.checked = false;
+      if(gbox) gbox.style.display = "none";
+      if(g2on) g2on.checked = false;
+      if(g2box) g2box.style.display = "none";
+      if(won) won.checked = true;
+      if(wbox) wbox.style.display = "";
+      const w = p.weir;
+      set("#weirS", w.s_pct); set("#weirBw", w.b_w);
+      set("#weirZ", w.z_s); set("#weirC", w.C);
+      refreshHnHint();
+      runCase();
+      return;
+    }
+    if(won){ won.checked = false; }
+    if(wbox){ wbox.style.display = "none"; }
     if(p.gate){
       const arr = p.gate.structures || [p.gate];
       if(gon) gon.checked = true;
@@ -2950,6 +2980,7 @@ document.addEventListener("keydown", e=>{ if(e.key === "Escape" && chatExpanded)
 if($("#randBtn")) $("#randBtn").addEventListener("click", ()=>randomCase(0));
 if($("#randGateBtn")) $("#randGateBtn").addEventListener("click", ()=>randomCase(1));
 if($("#randTwoBtn")) $("#randTwoBtn").addEventListener("click", ()=>randomCase(2));
+if($("#randWeirBtn")) $("#randWeirBtn").addEventListener("click", ()=>randomCase(3));
 bindFamilyZoom();
 if($("#gateSchedAdd")) $("#gateSchedAdd").addEventListener("click", ()=>{
   const box = $("#gateSchedRows");
