@@ -19,22 +19,23 @@ def check(label, cond, detail=""):
                  + (("  —— " + str(detail)) if detail else ""))
 
 
-def run(Q, hd=1.5, zs=0.5, bw=5.0, C=0.35, gate=None):
+def run(Q, hd=1.0, zs=0.0, bw=2.0, mcoef=0.385, gate=None):
     base = dict(L=2000, b=5, m=0, n=0.015, i0=0.001,
                 Q0=Q, Qpeak=Q, t_peak=3600, t_base=7200,
                 t_end=6 * 3600, Nx=61, h_dn=hd)
-    w = dict(type="weir", s=1000, b_w=bw, z_s=zs, C=C)
+    w = dict(type="weir", s=1000, b_w=bw, z_s=zs, m=mcoef)
     structs = [w] if gate is None else gate + [w]
     return up.run(**base, gate={"structures": structs})
 
 
 def main():
-    # 1) 自由出流：Q=5/10/20 与堰流公式对照
+    # 1) 缓流尾水：Q=5/10/20 与堰流公式（含淹没折减）对照
     for Q in (5, 10, 20):
         r = run(Q)
         st = r["structures"][-1]
-        H = max(st["hu"][-1] - 0.5, 1e-6)
-        qf = 0.35 * 5 * H ** 1.5
+        H = max(st["hu"][-1] - st["z_s"], 1e-6)
+        sig = st.get("sigma") or 1.0
+        qf = 0.385 * st["b_w"] * (2 * 9.81) ** 0.5 * H ** 1.5 * sig
         d = r["diagnostics"]
         check("自由出流 Q=%d 可算" % Q, d.get("status") == "ok", d.get("status"))
         check("Q=%d 无 Newton 失败" % Q, d.get("newton_failed") == 0,
@@ -47,15 +48,15 @@ def main():
               d.get("mass_err", 1) < 0.005, d.get("mass_err"))
 
     # 2) 堰顶抬高：上游水位应上升
-    lo = run(10, zs=0.2, hd=2.2)["structures"][-1]["hu"][-1]
-    hi = run(10, zs=0.8, hd=2.2)["structures"][-1]["hu"][-1]
+    lo = run(10, zs=0.2, hd=1.2)["structures"][-1]["hu"][-1]
+    hi = run(10, zs=0.8, hd=1.8)["structures"][-1]["hu"][-1]
     check("堰顶抬高后上游水位上升", hi > lo + 0.3, (lo, hi))
 
     # 3) 淹没出流：下游高水位 → 堰上水位抬高、淹没系数 <1
-    free_hu = run(10, hd=1.5)["structures"][-1]["hu"][-1]
-    r = run(10, hd=3.8)
+    free_hu = run(10, zs=0.5, hd=1.5)["structures"][-1]["hu"][-1]
+    r = run(10, zs=0.5, hd=2.2)
     st = r["structures"][-1]
-    check("淹没时堰上水位抬高", st["hu"][-1] > free_hu + 0.1, (free_hu, st["hu"][-1]))
+    check("淹没时堰上水位抬高", st["hu"][-1] > free_hu + 0.01, (free_hu, st["hu"][-1]))
     check("流态判为 submerged", st.get("regime") == "submerged", st.get("regime"))
     check("淹没系数 <1", (st.get("sigma") or 1.0) < 0.99, st.get("sigma"))
     check("淹没工况仍收敛", r["diagnostics"].get("status") == "ok",

@@ -52,12 +52,16 @@ def _sigma_weir(r):
     return ys[-1]
 
 
-def _steady_weir_h(Q, b, m, n, i0, L, Nx, seg, z_s, b_w, C, h_dn, h_n0):
+def _steady_weir_h(Q, b, m, n, i0, L, Nx, seg, z_s, b_w, m_coef, h_dn, h_n0):
     """给宽顶堰算一个近似稳态回水剖面，作为非恒定初场。"""
     import math as _m
     g = 9.81
-    H0 = (Q / max(C * b_w, 1e-9)) ** (2.0 / 3.0)
+    H0 = (Q / max(m_coef * b_w * _m.sqrt(2.0 * g), 1e-9)) ** (2.0 / 3.0)
     hw = z_s + H0
+    # 尾水已高于自由堰上水深时，初始场按淹没处理，避免反向水面
+    _sub = h_dn > hw
+    if _sub:
+        hw = h_dn
     dx = L / max(Nx - 1, 1)
     h = np.full(Nx, max(h_dn, 0.05))
 
@@ -80,8 +84,11 @@ def _steady_weir_h(Q, b, m, n, i0, L, Nx, seg, z_s, b_w, C, h_dn, h_n0):
         k4 = f(max(hi - dx * k3, 0.02))
         h[i] = max(hi - dx * (k1 + 2 * k2 + 2 * k3 + k4) / 6.0, 0.02)
     for i in range(seg + 1, Nx):
-        w = (i - seg) / max(Nx - 1 - seg, 1)
-        h[i] = max(hw + (h_dn - hw) * w, 0.02)
+        if _sub:
+            h[i] = max(h_dn, 0.02)
+        else:
+            w = (i - seg) / max(Nx - 1 - seg, 1)
+            h[i] = max(hw + (h_dn - hw) * w, 0.02)
     return h
 
 
@@ -198,11 +205,19 @@ def run(L=10000.0, b=5.0, m=0.0, n=0.015, i0=0.001,
                 "H0": [], "sig": [], "reg": []}
         if typ == "weir":
             b_w = float(g.get("b_w", g.get("b_g", b)))
-            C_w = float(g.get("C", 0.35))
-            if b_w <= 0 or C_w <= 0:
-                raise ValueError("宽顶堰参数不合法：堰宽与流量系数必须为正")
+            if g.get("m") is not None:
+                m_coef = float(g["m"])
+            elif g.get("C") is not None:
+                # 兼容旧字段 C：Q=C b H^1.5 ⇒ m=C/sqrt(2g)
+                m_coef = float(g["C"]) / __import__("math").sqrt(2.0 * 9.81)
+            else:
+                m_coef = 0.385
+            if b_w <= 0 or m_coef <= 0:
+                raise ValueError("宽顶堰参数不合法：堰宽与堰流系数必须为正")
             return {"type": "weir", "seg": seg, "x": float(x[seg]), "s": s_g,
-                    "b_w": b_w, "b_g": b_w, "C": C_w, "z_s": z_s,
+                    "b_w": b_w, "b_g": b_w, "m": m_coef,
+                    "C": m_coef * __import__("math").sqrt(2.0 * 9.81),
+                    "z_s": z_s,
                     "mu": None, "a0": 0.0, "a_end": 0.0,
                     "t_close": 0.0, "t_ramp": 0.0, "sched": [],
                     "a_now": 0.0, "hist": hist,
@@ -278,11 +293,23 @@ def run(L=10000.0, b=5.0, m=0.0, n=0.015, i0=0.001,
     for _st in structs:
         if _st.get("type") != "weir":
             continue
+        _down_gate = any((g.get("type") == "gate" and g["x"] > _st["x"])
+                         for g in structs)
+        _st["_passive"] = bool(h_dn > (_st["z_s"] + 2.0))
         _h0 = _steady_weir_h(Q0, b, m, n, i0, L, Nx, _st["seg"],
-                             _st["z_s"], _st["b_w"], _st["C"], h_dn, h_n0)
+                             _st["z_s"], _st["b_w"], _st["m"], h_dn, h_n0)
         h[:] = _h0
         Q[:] = Q0
-        h_start = h.copy()
+
+    # 闸门初始水头损失：下游水位 + Δh 作为闸前初始水位，避免 t=0 突加
+    for _st in structs:
+        if _st.get("type") != "gate":
+            continue
+        _a = max(_st["a0"], 0.02)
+        _dh = Q0 * Q0 / (2.0 * G * (_st["mu"] * _st["b_g"] * _a) ** 2)
+        for _i in range(0, _st["seg"] + 1):
+            h[_i] += _dh
+    h_start = h.copy()
 
     snap_t = [hr * 3600.0 for hr in snap_hours if hr * 3600.0 <= t_end]
     h_snap, t_snap = [], []
@@ -390,12 +417,15 @@ def run(L=10000.0, b=5.0, m=0.0, n=0.015, i0=0.001,
                 for _st in structs:
                     _seg = _st["seg"]
                     if _st["type"] == "weir":
+                        if _st.get("_passive"):
+                            continue
                         qbar = 0.5 * (qL[_seg] + qR[_seg])
                         if _st.get("_reg") == "dry":
                             M[_seg] = qbar
                             continue
                         h1 = max(float(hL[_seg]) - _st["z_s"], 0.0)
-                        Qw = _st["C"] * _st["b_w"] * h1 ** 1.5 * _st.get("_sig", 1.0)
+                        Qw = (_st["m"] * _st["b_w"] * math.sqrt(2.0 * G)
+                              * h1 ** 1.5 * _st.get("_sig", 1.0))
                         M[_seg] = qbar - Qw
                         continue
                     a_eff = max(_st["a_now"], 1e-3)
@@ -565,8 +595,9 @@ def run(L=10000.0, b=5.0, m=0.0, n=0.015, i0=0.001,
         "structures": [{
             "type": st.get("type", "gate"),
             "x": round(st["x"], 2), "b_g": st["b_g"], "b_w": st.get("b_w"),
-            "C": st.get("C"), "z_s": st["z_s"], "mu": st["mu"],
+            "C": st.get("C"), "m": st.get("m"), "z_s": st["z_s"], "mu": st["mu"],
             "regime": st.get("_reg_last", st.get("_reg")),
+            "passive": bool(st.get("_passive")),
             "sigma": round(float(st.get("_sig_last", st.get("_sig", 1.0))), 3),
             "H0": round(float(st.get("_H0_last", 0.0)), 3),
             "H0_hist": [round(v, 4) for v in st["hist"].get("H0", [])[::keep]],

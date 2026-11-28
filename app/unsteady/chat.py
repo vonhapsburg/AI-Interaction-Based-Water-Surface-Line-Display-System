@@ -173,9 +173,9 @@ def parse_weir(text):
     m = re.search(r"堰顶(?:高程)?[^0-9]{0,8}(\d+(?:\.\d+)?)", t)
     if m:
         out["z_s"] = float(m.group(1))
-    m = re.search(r"流量系数[^0-9]{0,8}(\d+(?:\.\d+)?)", t)
+    m = re.search(r"(?:堰流系数|流量系数)[^0-9]{0,8}(\d+(?:\.\d+)?)", t)
     if m:
-        out["C"] = float(m.group(1))
+        out["m"] = float(m.group(1))
     if len(out) == 1:
         return None
     return out

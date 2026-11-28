@@ -29,7 +29,7 @@ from agent.merge import merge, turn, missing_of   # noqa: E402
 from agent import llm, adapter, legality, chat as chatmod, generator   # noqa: E402
 import gvf_core                                   # noqa: E402
 
-BUILD_ID = "2026-11-28-gate39"
+BUILD_ID = "2026-11-28-gate40"
 STATE = {"slots": {}, "texts": [], "raws": [], "chat": []}
 CACHE = {"params": None, "result": None}
 LOCK = threading.Lock()
@@ -916,6 +916,26 @@ class Handler(SimpleHTTPRequestHandler):
                 return self._json({"ok": False,
                                    "error": "%s: %s" % (type(e).__name__, e)}, 500)
 
+        # ---- 恒定堰-闸水跃：正算 / 反算 ----
+        if path == "/api/steady/jump":
+            try:
+                from steady_mixed import solve as _solve_jump
+                r = _solve_jump(**{k: v for k, v in body.items() if k != "model"})
+                return self._json(r)
+            except Exception as e:
+                return self._json({"ok": False, "error": "%s: %s"
+                                   % (type(e).__name__, e)}, 500)
+
+        if path == "/api/steady/jump_inverse":
+            try:
+                from steady_mixed import solve_inverse as _solve_inv
+                _kw = {k: v for k, v in body.items() if k not in ("model", "gate_a")}
+                r = _solve_inv(**_kw)
+                return self._json(r)
+            except Exception as e:
+                return self._json({"ok": False, "error": "%s: %s"
+                                   % (type(e).__name__, e)}, 500)
+
         # ---- 随机算例：生成一个物理合理、可直接计算的非恒定工况 ----
         if path == "/api/unsteady/random":
             try:
@@ -946,12 +966,12 @@ class Handler(SimpleHTTPRequestHandler):
                         _s = round(_rd.uniform(35.0, 75.0), 1)
                         _bw = round(_b * _rd.uniform(0.7, 1.1), 1)
                         _z = round(_rd.uniform(0.2, 1.2), 2)
-                        _C = round(_rd.uniform(0.33, 0.37), 2)
+                        _mcoef = round(_rd.uniform(0.36, 0.40), 3)
                         _xw = _L * _s / 100.0
                         _need = _z + _i0 * (_L - _xw) + 0.15
                         _hd = round(_need + _rd.uniform(0.3, 1.5), 2)
                         _w = {"type": "weir", "s_pct": _s, "b_w": _bw,
-                              "z_s": _z, "C": _C}
+                              "z_s": _z, "m": _mcoef}
                         try:
                             _rr = _up.run(L=_L, b=_b, m=_m, n=_n, i0=_i0,
                                           Q0=_Q0, Qpeak=_Qp,
@@ -987,7 +1007,7 @@ class Handler(SimpleHTTPRequestHandler):
                         for _L, _b, _i0, _Q0, _Qp, _s, _bw, _z, _hd in _fallbacks:
                             _n, _m = 0.015, 0.0
                             _w = {"type": "weir", "s_pct": _s, "b_w": _bw,
-                                  "z_s": _z, "C": 0.35}
+                                  "z_s": _z, "m": 0.385}
                             try:
                                 _rr = _up.run(L=_L, b=_b, m=_m, n=_n, i0=_i0,
                                               Q0=_Q0, Qpeak=_Qp,
@@ -1352,7 +1372,7 @@ class Handler(SimpleHTTPRequestHandler):
                     if "s_pct" in _w: _b.append("堰位 %.0f%%" % _w["s_pct"])
                     if "b_w" in _w: _b.append("堰宽 %.1f m" % _w["b_w"])
                     if "z_s" in _w: _b.append("堰顶 %.2f m" % _w["z_s"])
-                    if "C" in _w: _b.append("流量系数 %.2f" % _w["C"])
+                    if "m" in _w: _b.append("堰流系数 %.3f" % _w["m"])
                     return self._json({"act": "weir_set", "weir": _w,
                                        "reply": "已识别宽顶堰参数：" + "，".join(_b)})
 

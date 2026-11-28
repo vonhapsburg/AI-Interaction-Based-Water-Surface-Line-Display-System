@@ -31,7 +31,7 @@ def post(path, obj):
 def main():
     base = dict(model="preissmann", L=2000, b=5, m=0, n=0.015, i0=0.001,
                 Q0=10, Qpeak=10, t_peak=3600, t_base=7200, t_end=3600, Nx=61)
-    w = {"structures": [dict(type="weir", s=1200, b_w=5, z_s=5.0, C=0.35)]}
+    w = {"structures": [dict(type="weir", s=1200, b_w=5, z_s=5.0, m=0.385)]}
 
     code, r = post("/api/unsteady/run", dict(base, h_dn=3.8, gate=w))
     check("下游低于堰顶被拒绝", r.get("ok") is False, r.get("ok"))

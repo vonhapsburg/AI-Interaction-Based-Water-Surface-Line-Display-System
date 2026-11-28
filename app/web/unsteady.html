@@ -286,6 +286,7 @@ window.addEventListener("unhandledrejection", function(e){
 <div class="viewTabs">
   <span class="vtab on" id="tabEvolve">演进</span>
   <span class="vtab" id="tabSchedule">调度</span>
+  <a href="/steady.html" class="vtab" style="text-decoration:none;">消能</a>
 </div>
 <section id="scheduleView" style="display:none;">
   <div class="schedNote">调度计算固定使用工程模式（全方程）；参数与「演进」页共用，切换标签不会重置。会话保存在服务内存，重启服务后清空。</div>
@@ -465,9 +466,9 @@ window.addEventListener("unhandledrejection", function(e){
             <div class="field"><label>堰位（占渠长 %）</label><input id="weirS" type="number" step="1" value="60"></div>
             <div class="field"><label>堰宽 b_w (m)</label><input id="weirBw" type="number" step="0.1" value="6"></div>
             <div class="field"><label>堰顶高程 z_c (m)</label><input id="weirZ" type="number" step="0.1" value="0.5"></div>
-            <div class="field"><label>流量系数 C</label><input id="weirC" type="number" step="0.01" value="0.35"></div>
+            <div class="field"><label>堰流系数 m</label><input id="weirM" type="number" step="0.001" value="0.385"></div>
           </div>
-          <div class="hintline">堰顶为控制断面；自由出流 Q=C·b_w·H^(3/2)，淹没时按系数折减。下游水面低于堰顶属于急流，本模块会拒绝计算，请提高下游水位或改用淹没预设。</div>
+          <div class="hintline">堰顶为控制断面；自由出流 Q=m·b_w·√(2g)·H^(3/2)，淹没时按系数折减。下游水面低于堰顶属于急流，本模块会拒绝计算，请提高下游水位或改用淹没预设。</div>
         </div>
 
         <button id="run">计算</button>
@@ -576,7 +577,7 @@ window.addEventListener("unhandledrejection", function(e){
       <div class="card-h">⑥ 宽顶堰率定曲线 <span class="tag">自由/淹没 + 当前运行轨迹</span></div>
       <div class="card-b">
         <canvas id="cWeirRate" height="280"></canvas>
-        <div class="note" id="weirRateNote">实线=自由出流 Q=C·b·H^(3/2)；虚线=不同淹没比；彩色点=本次运行。</div>
+        <div class="note" id="weirRateNote">实线=自由出流 Q=m·b·√(2g)·H^(3/2)；虚线=不同淹没比；彩色点=本次运行。</div>
       </div>
     </section>
 
@@ -1261,7 +1262,7 @@ function currentStructures(){
   if($("#weirOn") && $("#weirOn").checked){
     arr.push({type: "weir", s_pct: +$("#weirS").value,
               b_w: +$("#weirBw").value, z_s: +$("#weirZ").value,
-              C: +$("#weirC").value});
+              m: +$("#weirM").value});
   }
   return arr;
 }
@@ -1269,7 +1270,7 @@ function currentStructures(){
 function currentWeir(){
   if(!($("#weirOn") && $("#weirOn").checked)) return null;
   return {type: "weir", s_pct: +$("#weirS").value, b_w: +$("#weirBw").value,
-          z_s: +$("#weirZ").value, C: +$("#weirC").value};
+          z_s: +$("#weirZ").value, m: +$("#weirM").value};
 }
 
 function currentGate(){
@@ -1290,7 +1291,7 @@ function applyWeirPatch(w){
   if(w.s_pct != null) set("#weirS", w.s_pct);
   if(w.b_w != null) set("#weirBw", w.b_w);
   if(w.z_s != null) set("#weirZ", w.z_s);
-  if(w.C != null) set("#weirC", w.C);
+  if(w.m != null) set("#weirM", w.m);
   if(mode !== "engineering"){
     mode = "engineering";
     document.querySelectorAll("#modeSeg button").forEach(b=>b.classList.toggle("on", b.dataset.mode==="engineering"));
@@ -2113,16 +2114,16 @@ const PRESETS = {
                Nx:81, gate:{s:30,b:6,z:0,mu:0.62,a0:1.0,a1:0.4,tc:0.5,tr:0.4},
                gate2:{s:70,b:6,z:0,mu:0.62,a0:1.0,a1:0.7,tc:2.0,tr:0.5}},
   weir_free: {mode:"engineering", L:2000, b:5, m:0, n:0.015, i0:0.001, Q0:10, Qpeak:20, tp:1, tb:2, te:8, hdn:1.5,
-               Nx:81, weir:{s:60,bw:5,z:0.5,C:0.35}},
+               Nx:81, weir:{s:60,bw:5,z:0.5,m:0.385}},
   weir_sub:  {mode:"engineering", L:2000, b:5, m:0, n:0.015, i0:0.001, Q0:10, Qpeak:20, tp:1, tb:2, te:8, hdn:3.8,
-               Nx:81, weir:{s:60,bw:5,z:0.5,C:0.35}},
-  gate_weir: {mode:"engineering", L:3000, b:6, m:0, n:0.015, i0:0.001, Q0:10, Qpeak:20, tp:1, tb:2, te:10, hdn:4.2,
+               Nx:81, weir:{s:60,bw:5,z:0.5,m:0.385}},
+  gate_weir: {mode:"engineering", L:3000, b:6, m:0, n:0.015, i0:0.001, Q0:10, Qpeak:20, tp:1, tb:2, te:10, hdn:1.0,
                Nx:101, gate:{s:30,b:6,z:0,mu:0.62,a0:1.0,a1:0.5,tc:1.0,tr:0.5},
-               weir:{s:70,bw:6,z:0.3,C:0.35}},
-  gate_weir_gate: {mode:"engineering", L:6000, b:6, m:0, n:0.015, i0:0.001, Q0:10, Qpeak:20, tp:1, tb:2, te:10, hdn:4.5,
+               weir:{s:70,bw:6,z:0.0,m:0.385}},
+  gate_weir_gate: {mode:"engineering", L:6000, b:6, m:0, n:0.015, i0:0.001, Q0:10, Qpeak:20, tp:1, tb:2, te:10, hdn:1.6,
                Nx:121, gate:{s:20,b:6,z:0,mu:0.62,a0:1.0,a1:0.5,tc:1.0,tr:0.5},
                gate2:{s:50,b:6,z:0,mu:0.62,a0:1.0,a1:0.6,tc:1.5,tr:0.5},
-               weir:{s:75,bw:6,z:0.3,C:0.35}}
+               weir:{s:75,bw:6,z:0.0,m:0.385}}
 };
 
 function applyPreset(key){
@@ -2151,7 +2152,7 @@ function applyPreset(key){
   if(won){ won.checked = !!w; }
   if(wbox){ wbox.style.display = w ? "" : "none"; }
   if(w){
-    set("#weirS",w.s); set("#weirBw",w.bw); set("#weirZ",w.z); set("#weirC",w.C);
+    set("#weirS",w.s); set("#weirBw",w.bw); set("#weirZ",w.z); set("#weirM",w.m);
   }
   const g2 = p.gate2 || null;
   const g2on = $("#gate2On");
@@ -2409,7 +2410,7 @@ async function randomCase(mode){
       if(wbox) wbox.style.display = "";
       const w = p.weir;
       set("#weirS", w.s_pct); set("#weirBw", w.b_w);
-      set("#weirZ", w.z_s); set("#weirC", w.C);
+      set("#weirZ", w.z_s); set("#weirM", w.m);
       refreshHnHint();
       runCase();
       return;
@@ -2763,7 +2764,7 @@ function drawWeirGate(R, g){
 
   const note = $("#gateNote");
   if(note){
-    note.innerHTML = "宽顶堰 " + Math.round(g.x) + " m，堰宽 " + g.b_w + " m，C=" + g.C +
+    note.innerHTML = "宽顶堰 " + Math.round(g.x) + " m，堰宽 " + g.b_w + " m，m=" + g.m +
       "；堰顶 " + g.z_s + " m；当前状态 " + (g.regime || "—") +
       "，σ=" + g.sigma + "，H0=" + g.H0 + " m；最终过堰 Q=" +
       (Q.length ? Q[Q.length - 1].toFixed(2) : "—") + " m³/s。";
@@ -2797,14 +2798,14 @@ function drawWeirRate(R){
   ctx.strokeStyle = "#2e6da4"; ctx.lineWidth = 2;
   ctx.beginPath();
   for(let i=0;i<=60;i++){
-    const H = hmax * i / 60, q = g.C * g.b_w * Math.pow(H, 1.5);
+    const H = hmax * i / 60, q = g.m * g.b_w * Math.sqrt(2 * 9.81) * Math.pow(H, 1.5);
     i ? ctx.lineTo(X(H), Y(q)) : ctx.moveTo(X(H), Y(q));
   }
   ctx.stroke();
   ctx.strokeStyle = "#b23c4a"; ctx.lineWidth = 2; ctx.setLineDash([5,3]);
   ctx.beginPath();
   for(let i=0;i<n;i++){
-    const Qw = g.C * g.b_w * Math.pow(Math.max(H0[i],0), 1.5) * (g.sig_hist && g.sig_hist[i] || 1);
+    const Qw = g.m * g.b_w * Math.sqrt(2 * 9.81) * Math.pow(Math.max(H0[i],0), 1.5) * (g.sig_hist && g.sig_hist[i] || 1);
     i ? ctx.lineTo(X(H0[i]), Y(Qw)) : ctx.moveTo(X(H0[i]), Y(Qw));
   }
   ctx.stroke(); ctx.setLineDash([]);
@@ -2817,7 +2818,7 @@ function drawWeirRate(R){
   ctx.save(); ctx.translate(10,(pad.t+h-pad.b)/2); ctx.rotate(-Math.PI/2);
   ctx.fillText("过堰 Q (m³/s)",0,0); ctx.restore();
   const note = $("#weirRateNote");
-  if(note) note.textContent = "自由曲线 Q=C·b·H0^1.5；虚线为按淹没系数折算；紫点=本次运行（" +
+  if(note) note.textContent = "自由曲线 Q=m·b·√(2g)·H0^1.5；虚线为按淹没系数折算；紫点=本次运行（" +
     n + " 个采样）。";
 }
 

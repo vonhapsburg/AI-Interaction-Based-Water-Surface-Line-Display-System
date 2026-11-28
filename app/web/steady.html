@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>堰-闸水跃 · 消能计算</title>
+<style>
+  :root{--b:#1f4e79;--t:#0f2d4a;--m:#5b6b7b;--line:#dfe6ee;--bg:#f3f6fa;}
+  *{box-sizing:border-box;}
+  body{margin:0;background:var(--bg);color:var(--t);font:14px/1.55 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif;}
+  header{background:#fff;border-bottom:1px solid var(--line);padding:14px 26px;display:flex;align-items:center;gap:18px;flex-wrap:wrap;}
+  header h1{font-size:19px;margin:0;}
+  header .sub{color:var(--m);font-size:12.5px;}
+  header a{margin-left:auto;color:var(--b);text-decoration:none;font-size:13px;border:1px solid #c8d6e4;border-radius:8px;padding:7px 12px;}
+  .wrap{max-width:1280px;margin:18px auto 50px;padding:0 18px;display:grid;grid-template-columns:330px 1fr;gap:16px;}
+  .card{background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 2px 8px rgba(20,50,80,.04);}
+  .card h2{font-size:14.5px;margin:0;padding:13px 16px;border-bottom:1px solid var(--line);}
+  .card .body{padding:14px 16px;}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:9px 12px;}
+  .field label{display:block;font-size:12px;color:var(--m);margin-bottom:4px;}
+  .field input{width:100%;padding:8px 9px;border:1px solid #cfdae6;border-radius:7px;font:13px inherit;color:var(--t);background:#fff;}
+  button{cursor:pointer;border:0;border-radius:8px;padding:9px 14px;font:13px inherit;background:var(--b);color:#fff;}
+  button.ghost{background:#eaf1f8;color:var(--b);}
+  .row{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;}
+  .note{color:var(--m);font-size:12px;margin-top:10px;}
+  .result{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;}
+  .kpi{background:#f7fafd;border:1px solid var(--line);border-radius:8px;padding:9px 10px;}
+  .kpi b{display:block;font-size:12px;color:var(--m);font-weight:500;}
+  .kpi span{font-size:18px;font-weight:700;}
+  canvas{width:100%;display:block;}
+  .verdict{padding:10px 12px;border-radius:8px;margin-top:10px;font-size:13px;}
+  .ok{background:#eaf6ee;color:#1f6b3a;border:1px solid #bfe1cb;}
+  .bad{background:#fdeeee;color:#9b2c2c;border:1px solid #f0c4c4;}
+  .warn{background:#fff7e8;color:#8a5a12;border:1px solid #f0dfb8;}
+  @media(max-width:900px){.wrap{grid-template-columns:1fr;}.result{grid-template-columns:repeat(2,1fr);}}
+</style>
+</head>
+<body>
+<header>
+  <h1>堰-闸联合调节 · 水跃位置</h1>
+  <span class="sub">恒定流稳定态 · 堰后跌水 + 水跃 · 消力池位置固定</span>
+  <a href="/unsteady.html">← 返回水面线系统</a>
+</header>
+
+<div class="wrap">
+  <div>
+    <section class="card">
+      <h2>工况与结构</h2>
+      <div class="body">
+        <div class="grid2">
+          <div class="field"><label>流量 Q (m³/s)</label><input id="Q" type="number" step="0.1" value="30"></div>
+          <div class="field"><label>底宽 b (m)</label><input id="b" type="number" step="0.1" value="6"></div>
+          <div class="field"><label>边坡 m</label><input id="ms" type="number" step="0.1" value="0"></div>
+          <div class="field"><label>糙率 n</label><input id="n" type="number" step="0.001" value="0.015"></div>
+          <div class="field"><label>底坡 i₀</label><input id="i0" type="number" step="0.0001" value="0.0008"></div>
+          <div class="field"><label>渠长 L (m)</label><input id="L" type="number" step="10" value="2000"></div>
+          <div class="field"><label>堰位 (m)</label><input id="ws" type="number" step="1" value="500"></div>
+          <div class="field"><label>堰顶高程 z_c (m)</label><input id="wz" type="number" step="0.1" value="1.5"></div>
+          <div class="field"><label>堰宽 b_w (m)</label><input id="wbw" type="number" step="0.1" value="6"></div>
+          <div class="field"><label>堰流系数 m</label><input id="wm" type="number" step="0.001" value="0.385"></div>
+          <div class="field"><label>闸宽 b_g (m)</label><input id="gbw" type="number" step="0.1" value="6"></div>
+          <div class="field"><label>闸流量系数 μ</label><input id="gmu" type="number" step="0.01" value="0.62"></div>
+          <div class="field"><label>闸门开度 a (m)</label><input id="ga" type="number" step="0.01" value="1.20"></div>
+          <div class="field"><label>闸底槛 (m)</label><input id="gsill" type="number" step="0.1" value="0"></div>
+          <div class="field"><label>堰面流速系数 φ</label><input id="phi" type="number" step="0.01" value="0.95"></div>
+          <div class="field"><label>设计淹没系数 σd</label><input id="sig" type="number" step="0.01" value="1.05"></div>
+          <div class="field"><label>消力池起点 (m)</label><input id="bx0" type="number" step="1" value="500"></div>
+          <div class="field"><label>消力池终点 (m)</label><input id="bx1" type="number" step="1" value="520"></div>
+          <div class="field"><label>目标跃首 (m)</label><input id="xt" type="number" step="1" value="510"></div>
+        </div>
+        <div class="row">
+          <button id="fwd">正算：跃位</button>
+          <button id="inv" class="ghost">反算：开度</button>
+        </div>
+        <div class="note">假定自由堰、自由孔流；消力池不参与水力，只作为位置判据。</div>
+      </div>
+    </section>
+  </div>
+
+  <div>
+    <section class="card" style="margin-bottom:14px;">
+      <h2>① 复合纵剖面 <span style="float:right;color:#8b98a6;font-size:12px;font-weight:400;">堰顶 → 急流 → 水跃 → 缓流 → 闸</span></h2>
+      <div class="body"><canvas id="cProfile" height="310"></canvas></div>
+    </section>
+
+    <section class="card" style="margin-bottom:14px;">
+      <h2>② 开度—跃位控制曲线</h2>
+      <div class="body"><canvas id="cCurve" height="260"></canvas></div>
+    </section>
+
+    <section class="card">
+      <h2>③ 判定与结果</h2>
+      <div class="body">
+        <div class="result" id="kpis"></div>
+        <div id="verdict" class="verdict warn">等待计算</div>
+        <div class="note" id="detail"></div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+function payload(){
+  return {
+    Q:+$("#Q").value, b:+$("#b").value, m:+$("#ms").value,
+    n:+$("#n").value, i0:+$("#i0").value, L:+$("#L").value,
+    weir_s:+$("#ws").value, weir_z:+$("#wz").value,
+    weir_bw:+$("#wbw").value, weir_m:+$("#wm").value,
+    gate_bw:+$("#gbw").value, gate_mu:+$("#gmu").value,
+    gate_a:+$("#ga").value, gate_sill:+$("#gsill").value,
+    phi:+$("#phi").value, sigma_d:+$("#sig").value,
+    basin_x0:+$("#bx0").value, basin_x1:+$("#bx1").value
+  };
+}
+async function post(path,obj){
+  const r = await fetch(path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(obj)});
+  return await r.json();
+}
+function fmt(v,n=2){ return v==null || !isFinite(v) ? "—" : (+v).toFixed(n); }
+
+function drawProfile(res){
+  const cv = $("#cProfile"), ctx = cv.getContext("2d");
+  const dpr = window.devicePixelRatio || 1;
+  const W = cv.clientWidth, H = 310;
+  cv.width = W*dpr; cv.height = H*dpr; ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.clearRect(0,0,W,H);
+  if(!res || !res.profile) return;
+  const p = res.profile, x = p.x.concat(p.x_tw.slice().reverse());
+  const i0 = +$("#i0").value;
+  const xs = p.x, hs = p.h, xt = p.x_tw, ht = p.h_tw;
+  const xmin = Math.min(...xs,...xt), xmax = Math.max(...xs,...xt);
+  const bed = v => -i0*v;
+  let zmin=1e9,zmax=-1e9;
+  for(let i=0;i<xs.length;i++){ zmin=Math.min(zmin,bed(xs[i]),bed(xs[i])+hs[i]); zmax=Math.max(zmax,bed(xs[i])+hs[i]); }
+  for(let i=0;i<xt.length;i++){ zmin=Math.min(zmin,bed(xt[i]),bed(xt[i])+ht[i]); zmax=Math.max(zmax,bed(xt[i])+ht[i]); }
+  zmin=Math.min(zmin,-i0*xmax); zmax=Math.max(zmax,zmin+1);
+  const pad={l:56,r:18,t:24,b:34};
+  const X=v=>pad.l+(v-xmin)/(xmax-xmin||1)*(W-pad.l-pad.r);
+  const Y=v=>H-pad.b-(v-zmin)/(zmax-zmin||1)*(H-pad.t-pad.b);
+  // 消力池
+  const bx0=+$("#bx0").value, bx1=+$("#bx1").value;
+  ctx.fillStyle="rgba(46,109,164,.10)";
+  ctx.fillRect(X(bx0),pad.t,Math.max(2,X(bx1)-X(bx0)),H-pad.t-pad.b);
+  ctx.fillStyle="#2e6da4"; ctx.font="11px sans-serif"; ctx.textAlign="center";
+  ctx.fillText("消力池",(X(bx0)+X(bx1))/2,pad.t-7);
+  // 渠底
+  ctx.beginPath(); ctx.moveTo(X(xs[0]),Y(bed(xs[0]))); ctx.lineTo(X(xs[xs.length-1]),Y(bed(xs[xs.length-1])));
+  ctx.strokeStyle="#8b98a6"; ctx.lineWidth=1.5; ctx.stroke();
+  // 缓流尾水
+  ctx.beginPath(); ctx.moveTo(X(xt[0]),Y(bed(xt[0])+ht[0]));
+  for(let i=1;i<xt.length;i++) ctx.lineTo(X(xt[i]),Y(bed(xt[i])+ht[i]));
+  ctx.strokeStyle="#b23c4a"; ctx.lineWidth=2; ctx.stroke();
+  // 急流水面
+  ctx.beginPath(); ctx.moveTo(X(xs[0]),Y(bed(xs[0])+hs[0]));
+  for(let i=1;i<xs.length;i++) ctx.lineTo(X(xs[i]),Y(bed(xs[i])+hs[i]));
+  ctx.strokeStyle="#1f4e79"; ctx.lineWidth=2.6; ctx.stroke();
+  // 堰体
+  const wx=+$("#ws").value, wz=+$("#wz").value;
+  ctx.fillStyle="#b8c7d6"; ctx.fillRect(X(wx)-3,Y(bed(wx)+wz),6,Math.max(2,Y(bed(wx))-Y(bed(wx)+wz)));
+  // 水跃
+  if(res.xj!=null){
+    const xj=res.xj;
+    ctx.save(); ctx.setLineDash([5,4]); ctx.strokeStyle="#b06a1f"; ctx.lineWidth=2;
+    ctx.beginPath(); ctx.moveTo(X(xj),pad.t); ctx.lineTo(X(xj),H-pad.b); ctx.stroke(); ctx.restore();
+    ctx.fillStyle="#b06a1f"; ctx.font="600 12px sans-serif"; ctx.textAlign="left";
+    ctx.fillText("水跃 x="+fmt(xj,1)+" m",X(xj)+6,pad.t+14);
+  }
+  // 闸
+  const gx=xmax;
+  ctx.fillStyle="#6a4c93"; ctx.fillRect(X(gx)-2,pad.t,4,H-pad.t-pad.b);
+  ctx.textAlign="right"; ctx.fillStyle="#6a4c93"; ctx.font="11px sans-serif";
+  ctx.fillText("闸 a="+fmt(+$("#ga").value,2)+" m",X(gx)-6,pad.t+14);
+  // 坐标
+  ctx.strokeStyle="#cfd9e3"; ctx.lineWidth=1; ctx.beginPath();
+  ctx.moveTo(pad.l,pad.t); ctx.lineTo(pad.l,H-pad.b); ctx.lineTo(W-pad.r,H-pad.b); ctx.stroke();
+  ctx.fillStyle="#7a8795"; ctx.font="10px sans-serif"; ctx.textAlign="right";
+  for(let k=0;k<=4;k++){ const zz=zmin+(zmax-zmin)*k/4; const yy=Y(zz); ctx.fillText(zz.toFixed(1),pad.l-5,yy+3); }
+  ctx.textAlign="center";
+  for(let k=0;k<=5;k++){ const xx=xmin+(xmax-xmin)*k/5; ctx.fillText(xx.toFixed(0),X(xx),H-pad.b+15); }
+  ctx.fillText("里程 (m)",(pad.l+W-pad.r)/2,H-6);
+  ctx.save(); ctx.translate(12,(pad.t+H-pad.b)/2); ctx.rotate(-Math.PI/2);
+  ctx.fillText("高程 (m)",0,0); ctx.restore();
+}
+
+function drawCurve(pts, target, basin){
+  const cv=$("#cCurve"), ctx=cv.getContext("2d");
+  const dpr=window.devicePixelRatio||1, W=cv.clientWidth, H=260;
+  cv.width=W*dpr; cv.height=H*dpr; ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.clearRect(0,0,W,H);
+  if(!pts || pts.length<2) return;
+  const pad={l:62,r:20,t:22,b:36};
+  const xmin=Math.min(...pts.map(p=>p.x)), xmax=Math.max(...pts.map(p=>p.x));
+  const amin=Math.min(...pts.map(p=>p.a)), amax=Math.max(...pts.map(p=>p.a));
+  const X=v=>pad.l+(v-xmin)/(xmax-xmin||1)*(W-pad.l-pad.r);
+  const Y=v=>H-pad.b-(v-amin)/(amax-amin||1)*(H-pad.t-pad.b);
+  if(basin){
+    ctx.fillStyle="rgba(46,109,164,.10)";
+    ctx.fillRect(X(basin[0]),pad.t,Math.max(2,X(basin[1])-X(basin[0])),H-pad.t-pad.b);
+  }
+  if(target!=null){
+    ctx.save(); ctx.setLineDash([5,4]); ctx.strokeStyle="#2f7d54";
+    ctx.beginPath(); ctx.moveTo(X(target),pad.t); ctx.lineTo(X(target),H-pad.b); ctx.stroke(); ctx.restore();
+  }
+  ctx.beginPath(); pts.forEach((p,i)=>{ i?ctx.lineTo(X(p.x),Y(p.a)):ctx.moveTo(X(p.x),Y(p.a)); });
+  ctx.strokeStyle="#2e6da4"; ctx.lineWidth=2.4; ctx.stroke();
+  ctx.strokeStyle="#cfd9e3"; ctx.beginPath(); ctx.moveTo(pad.l,pad.t); ctx.lineTo(pad.l,H-pad.b); ctx.lineTo(W-pad.r,H-pad.b); ctx.stroke();
+  ctx.fillStyle="#7a8795"; ctx.font="10px sans-serif"; ctx.textAlign="right";
+  for(let k=0;k<=4;k++){ const v=amin+(amax-amin)*k/4; ctx.fillText(v.toFixed(2),pad.l-5,Y(v)+3); }
+  ctx.textAlign="center";
+  for(let k=0;k<=5;k++){ const v=xmin+(xmax-xmin)*k/5; ctx.fillText(v.toFixed(0),X(v),H-pad.b+15); }
+  ctx.fillText("跃首位置 x_j (m)",(pad.l+W-pad.r)/2,H-8);
+  ctx.save(); ctx.translate(12,(pad.t+H-pad.b)/2); ctx.rotate(-Math.PI/2); ctx.fillText("闸门开度 a (m)",0,0); ctx.restore();
+}
+
+function renderFwd(r){
+  if(r && r.ok) window.lastFwd=r;
+  const kpis=$("#kpis");
+  if(!r.ok){
+    kpis.innerHTML="";
+    $("#verdict").className="verdict bad";
+    $("#verdict").textContent="不可行："+(r.error||"没有找到稳定水跃");
+    $("#detail").textContent="";
+    return;
+  }
+  kpis.innerHTML=[
+    ["水跃位置",fmt(r.xj,1)+" m"],["跃前 h1",fmt(r.h1,2)+" m"],
+    ["跃后 h2",fmt(r.h2,2)+" m"],["跃前 Fr1",fmt(r.Fr1,2)],
+    ["堰上水头 H0",fmt(r.H0,2)+" m"],["堰脚 h1",fmt(r.h_toe,2)+" m"],
+    ["跃长 Lj",fmt(r.Lj,1)+" m"],["σ",fmt(r.sigma,3)]
+  ].map(([k,v])=>'<div class="kpi"><b>'+k+'</b><span>'+v+'</span></div>').join("");
+  const inside=r.in_basin;
+  $("#verdict").className="verdict "+(inside?"ok":"warn");
+  $("#verdict").textContent=inside
+    ? "水跃在消力池内（x="+fmt(r.xj,1)+" m，池区 "+fmt(r.basin[0],0)+"–"+fmt(r.basin[1],0)+" m）"
+    : "水跃不在消力池内（x="+fmt(r.xj,1)+" m），可调闸或修改池位";
+  $("#detail").textContent="状态 "+r.status+"；H0="+fmt(r.H0,3)+" m，hk="+fmt(r.hk,3)+
+    " m，φ 已计入堰面能量损失；h_tail="+fmt(r.h_tail,3)+" m。";
+  drawProfile(r);
+}
+
+async function fwd(){
+  const r=await post("/api/steady/jump",payload());
+  renderFwd(r);
+  // 扫描 a——xj 曲线
+  const pts=[]; const a0=+$("#ga").value;
+  for(let k=0;k<=30;k++){
+    const a=0.05+(3.0-0.05)*k/30;
+    const rr=await post("/api/steady/jump",Object.assign(payload(),{gate_a:a}));
+    if(rr.ok && rr.xj!=null) pts.push({a:a,x:rr.xj});
+  }
+  drawCurve(pts,+$("#xt").value,[+$("#bx0").value,+$("#bx1").value]);
+}
+
+async function inv(){
+  const body=payload(); delete body.gate_a;
+  const r=await post("/api/steady/jump_inverse",Object.assign(body,{x_target:+$("#xt").value}));
+  if(!r.ok){
+    $("#verdict").className="verdict bad";
+    $("#verdict").textContent="反算不可行："+(r.error||"无解");
+    return;
+  }
+  $("#ga").value=(+r.a).toFixed(3);
+  $("#verdict").className="verdict ok";
+  $("#verdict").textContent="目标跃首 "+fmt(r.x_target,1)+" m：所需开度 a="+fmt(r.a,3)+
+    " m；正算回代跃首 "+fmt(r.x_forward,1)+" m。"+
+    (r.sensitivity!=null?" 灵敏度约 "+fmt(Math.abs(r.sensitivity),1)+" m/m。":"");
+  if(r.forward) renderFwd(r.forward);
+}
+
+$("#fwd").addEventListener("click",fwd);
+$("#inv").addEventListener("click",inv);
+fwd();
+window.addEventListener("resize",()=>{ if(window.lastFwd) drawProfile(window.lastFwd); });
+</script>
+</body>
+</html>

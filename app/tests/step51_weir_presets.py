@@ -35,10 +35,10 @@ def main():
     # 预设直接按 API 参数验算
     g = dict(type="gate", s=900, b_g=6, z_s=0, mu=0.62,
              a0=1.0, a_end=0.5, t_close=3600, t_ramp=1800)
-    w = dict(type="weir", s=2100, b_w=6, z_s=0.3, C=0.35)
+    w = dict(type="weir", s=2100, b_w=6, z_s=0.0, m=0.385)
     base = dict(model="preissmann", L=3000, b=6, m=0, n=0.015, i0=0.001,
                 Q0=10, Qpeak=20, t_peak=3600, t_base=7200, t_end=10 * 3600,
-                Nx=101, h_dn=4.2)
+                Nx=101, h_dn=1.0)
     r = post("/api/unsteady/run", dict(base, gate={"structures": [g, w]}))
     check("闸-堰可算", r.get("ok"), r.get("error"))
     d = r["result"]["diagnostics"]
@@ -50,7 +50,7 @@ def main():
     g1 = dict(g, s=1200)
     g2 = dict(g, s=3000, a_end=0.6, t_close=5400)
     w2 = dict(w, s=4500)
-    base2 = dict(base, L=6000, Nx=121, h_dn=4.5)
+    base2 = dict(base, L=6000, Nx=121, h_dn=1.6)
     r = post("/api/unsteady/run", dict(base2, gate={"structures": [g1, w2, g2]}))
     d = r["result"]["diagnostics"]
     check("闸-堰-闸可算", r.get("ok"), r.get("error"))
@@ -66,7 +66,7 @@ def main():
         if not r.get("ok"):
             continue
         w = r["params"]["weir"]
-        vals.append((w["s_pct"], w["b_w"], w["z_s"], w["C"], r["params"]["hdn"]))
+        vals.append((w["s_pct"], w["b_w"], w["z_s"], w["m"], r["params"]["hdn"]))
     check("随机宽顶堰可用", len(vals) >= 7, len(vals))
     check("随机宽顶堰真随机", len(set(vals)) >= 4, len(set(vals)))
     if vals:

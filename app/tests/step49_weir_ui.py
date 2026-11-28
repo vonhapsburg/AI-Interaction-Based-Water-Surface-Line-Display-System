@@ -28,7 +28,7 @@ def post(path, obj, timeout=300):
 def main():
     html = urllib.request.urlopen(BASE + "/unsteady.html", timeout=10).read().decode("utf-8")
     check("页面有宽顶堰开关", 'id="weirOn"' in html)
-    check("页面有堰参数", 'id="weirBw"' in html and 'id="weirZ"' in html and 'id="weirC"' in html)
+    check("页面有堰参数", 'id="weirBw"' in html and 'id="weirZ"' in html and 'id="weirM"' in html)
     check("payload 含 weir", "currentWeir" in html and 'type: "weir"' in html)
     check("⑥ 率定曲线卡", 'id="cWeirRate"' in html and "drawWeirRate" in html)
     check("⑦ 局部放大卡", 'id="cWeirZoom"' in html and "drawWeirZoom" in html)
@@ -58,7 +58,7 @@ def main():
                 Q0=10, Qpeak=20, t_peak=3600, t_base=7200, t_end=6 * 3600,
                 Nx=61, h_dn=1.5,
                 gate={"structures": [dict(type="weir", s=1200, b_w=5,
-                                          z_s=0.5, C=0.35)]})
+                                          z_s=0.5, m=0.385)]})
     r = post("/api/unsteady/run", body)
     res = r.get("result") or {}
     st = (res.get("structures") or [{}])[0]

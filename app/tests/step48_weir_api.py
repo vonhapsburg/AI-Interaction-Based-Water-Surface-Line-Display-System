@@ -30,7 +30,7 @@ def main():
                 Q0=20, Qpeak=20, t_peak=3600, t_base=7200, t_end=6 * 3600,
                 Nx=61, h_dn=1.5,
                 gate={"structures": [
-                    dict(type="weir", s=1000, b_w=5, z_s=0.5, C=0.35)]})
+                    dict(type="weir", s=1000, b_w=5, z_s=0.5, m=0.385)]})
     r = post("/api/unsteady/run", body)
     check("HTTP 宽顶堰可算", r.get("ok"), r.get("error"))
     res = r.get("result") or {}
