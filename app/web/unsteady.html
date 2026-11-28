@@ -2447,6 +2447,11 @@ const CHAR_CASES = {
 let charBusy = false;
 async function runChar(kind){
   if(charBusy) return;
+  if(kind === "cur" && currentStructures().length){
+    const box = $("#charVerdict");
+    if(box) box.textContent = "当前含闸门/宽顶堰，特征线实验只适用于无结构物渠道；请用“缓坡预设/陡坡预设”。";
+    return;
+  }
   charBusy = true;
   const box = $("#charVerdict");
   box.textContent = "实验进行中…";
@@ -2829,24 +2834,34 @@ function drawWeirZoom(R){
   ctx.beginPath(); ctx.moveTo(X(xw), pad.t); ctx.lineTo(X(xw), h - pad.b); ctx.stroke();
   ctx.fillStyle = "#2f7d54"; ctx.font = "600 10.5px sans-serif"; ctx.textAlign = "center";
   ctx.fillText("堰顶 z_c=" + g.z_s.toFixed(2) + " m", X(xw), pad.t - 6);
-  // 堰顶临界水深 hk=2/3 H0
+  // 临界水深 hk=2/3H0 只对自由出流有意义；淹没时无临界控制
   const hk = (g.H0 || 0) * 2 / 3;
   const zCrest = g.z_s - i0 * xw;
   ctx.save();
-  ctx.setLineDash([5, 3]); ctx.strokeStyle = "#6a4c93"; ctx.lineWidth = 1.4;
-  ctx.beginPath(); ctx.moveTo(X(xa), Y(zCrest)); ctx.lineTo(X(xw), Y(zCrest)); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(X(xw), Y(zCrest)); ctx.lineTo(X(xw), Y(zCrest + hk)); ctx.stroke();
-  ctx.setLineDash([]);
-  ctx.fillStyle = "#6a4c93"; ctx.beginPath();
-  ctx.arc(X(xw), Y(zCrest + hk), 3.4, 0, 2 * Math.PI); ctx.fill();
-  ctx.font = "600 10.5px sans-serif"; ctx.textAlign = "left";
-  ctx.fillText("hk=2/3H0=" + hk.toFixed(2) + " m", X(xw) + 8, Y(zCrest + hk) - 6);
+  if(g.regime === "free" && hk > 0){
+    ctx.setLineDash([5, 3]); ctx.strokeStyle = "#6a4c93"; ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.moveTo(X(xa), Y(zCrest)); ctx.lineTo(X(xw), Y(zCrest)); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(X(xw), Y(zCrest)); ctx.lineTo(X(xw), Y(zCrest + hk)); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = "#6a4c93"; ctx.beginPath();
+    ctx.arc(X(xw), Y(zCrest + hk), 3.4, 0, 2 * Math.PI); ctx.fill();
+    ctx.font = "600 10.5px sans-serif"; ctx.textAlign = "left";
+    ctx.fillText("hk=2/3H0=" + hk.toFixed(2) + " m", X(xw) + 8, Y(zCrest + hk) - 6);
+  }else{
+    ctx.setLineDash([2, 4]); ctx.strokeStyle = "#b06a1f"; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(X(xa), Y(zCrest)); ctx.lineTo(X(xw), Y(zCrest)); ctx.stroke();
+    ctx.fillStyle = "#b06a1f"; ctx.font = "600 10.5px sans-serif"; ctx.textAlign = "left";
+    ctx.fillText("淹没：无临界控制，hk 不适用", X(xw) + 8, Y(zCrest) - 8);
+  }
   ctx.restore();
   ctx.fillStyle = "#5b6b7b"; ctx.font = "11px sans-serif";
   ctx.textAlign = "center"; ctx.fillText("里程 (m)", (pad.l+w-pad.r)/2, h-10);
   const note = $("#weirZoomNote");
   if(note) note.textContent = "窗口 ±" + Math.round(win) + " m；H0=" + g.H0 +
-    " m，hk=2/3H0=" + (g.H0*2/3).toFixed(2) + " m；状态 " + g.regime +
+    " m；状态 " + g.regime +
+    (g.regime === "free"
+      ? "，hk=2/3H0=" + (g.H0*2/3).toFixed(2) + " m"
+      : "，淹没时无临界控制") +
     "。缓流近似；下游低于堰顶时会被拒绝计算。";
 }
 

@@ -32,6 +32,8 @@ def main():
     check("payload 含 weir", "currentWeir" in html and 'type: "weir"' in html)
     check("⑥ 率定曲线卡", 'id="cWeirRate"' in html and "drawWeirRate" in html)
     check("⑦ 局部放大卡", 'id="cWeirZoom"' in html and "drawWeirZoom" in html)
+    check("淹没不误画 hk", "淹没：无临界控制" in html)
+    check("含结构物禁用当前特征线", "特征线实验只适用于无结构物渠道" in html)
     check("⑤ 堰分支", "drawWeirGate" in html and 'g.type === "weir"' in html)
     check("预设含堰", 'data-p="weir_free"' in html and 'data-p="weir_sub"' in html)
     check("堰/二闸勾选后自动计算", "function onStructToggle" in html
