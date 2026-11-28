@@ -1657,13 +1657,21 @@ async function runOpt(){
     if(btn){ btn.disabled = false; btn.textContent = "开始寻优"; }
   }
 }
-if($("#weirOn")) $("#weirOn").addEventListener("change", ()=>{
-  const box = $("#weirBox");
-  if(box) box.style.display = $("#weirOn").checked ? "" : "none";
+function onStructToggle(checked, boxId){
+  const box = $(boxId);
+  if(box) box.style.display = checked ? "" : "none";
+  if(checked && currentModel() !== "preissmann"){
+    mode = "engineering";
+    document.querySelectorAll("#modeSeg button").forEach(b=>b.classList.toggle("on", b.dataset.mode==="engineering"));
+    if(typeof updateModeVisuals === "function") updateModeVisuals();
+  }
+  runCase();
+}
+if($("#weirOn")) $("#weirOn").addEventListener("change", e=>{
+  onStructToggle(e.target.checked, "#weirBox");
 });
-if($("#gate2On")) $("#gate2On").addEventListener("change", ()=>{
-  const box = $("#gate2Box");
-  if(box) box.style.display = $("#gate2On").checked ? "" : "none";
+if($("#gate2On")) $("#gate2On").addEventListener("change", e=>{
+  onStructToggle(e.target.checked, "#gate2Box");
 });
 if($("#gatePick")) $("#gatePick").addEventListener("change", ()=>{ if(last) drawGate(last); });
 
