@@ -59,7 +59,16 @@
   #aiCard.max .body{height:calc(100% - 45px);display:flex;flex-direction:column;}
   #aiCard.max .chatLog{height:auto;flex:1;}
   .maxBtn{margin-left:auto;background:#eef4fb;color:var(--blue);padding:3px 8px;font-size:12px;}
-  @media(max-width:1000px){.wrap{grid-template-columns:1fr;}.result{grid-template-columns:repeat(2,1fr);}}
+  .formulaWrap{max-width:1420px;margin:0 auto 50px;padding:0 16px;}
+  .formulaWrap h2{font-size:15px;margin:0 0 10px;color:var(--ink);}
+  .formulaWrap h2 span{font-size:11.5px;color:var(--faint);font-weight:400;margin-left:8px;}
+  .formulaGrid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;}
+  .fItem{background:#fff;border:1px solid var(--line);border-radius:9px;padding:11px 13px;}
+  .fItem b{display:block;font-size:12.5px;margin-bottom:5px;}
+  .fItem code{display:block;background:#f5f8fc;border-radius:5px;padding:6px 7px;color:#1f4e79;font-size:12px;white-space:nowrap;overflow:auto;}
+  .fItem small{display:block;color:var(--sub);font-size:11px;margin-top:5px;line-height:1.55;}
+  .formulaNote{color:var(--sub);font-size:11.5px;margin-top:9px;}
+  @media(max-width:1000px){.wrap{grid-template-columns:1fr;}.result{grid-template-columns:repeat(2,1fr);}.formulaGrid{grid-template-columns:1fr;}}
 </style>
 </head>
 <body>
@@ -85,8 +94,8 @@
           <div class="field"><label>边坡 m</label><input id="ms" type="number" step="0.1" value="0"></div>
           <div class="field"><label>糙率 n</label><input id="n" type="number" step="0.001" value="0.015"></div>
           <div class="field"><label>底坡 i₀</label><input id="i0" type="number" step="0.0001" value="0.0008"></div>
-          <div class="field"><label>渠长 L (m)</label><input id="L" type="number" step="10" value="2000"></div>
-          <div class="field"><label>堰位 (m)</label><input id="ws" type="number" step="1" value="500"></div>
+          <div class="field"><label>渠长 L (m)</label><input id="L" type="number" step="10" value="300"></div>
+          <div class="field"><label>堰位 (m)</label><input id="ws" type="number" step="1" value="150"></div>
           <div class="field"><label>堰顶高程 z_c (m)</label><input id="wz" type="number" step="0.1" value="1.5"></div>
           <div class="field"><label>堰宽 b_w (m)</label><input id="wbw" type="number" step="0.1" value="6"></div>
           <div class="field"><label>堰流系数 m</label><input id="wm" type="number" step="0.001" value="0.385"></div>
@@ -97,9 +106,9 @@
           <div class="field"><label>闸底槛 (m)</label><input id="gsill" type="number" step="0.1" value="0"></div>
           <div class="field"><label>堰面流速系数 φ</label><input id="phi" type="number" step="0.01" value="0.95"></div>
           <div class="field"><label>设计淹没系数 σd</label><input id="sig" type="number" step="0.01" value="1.05"></div>
-          <div class="field"><label>消力池起点 (m)</label><input id="bx0" type="number" step="1" value="500"></div>
-          <div class="field"><label>消力池终点 (m)</label><input id="bx1" type="number" step="1" value="520"></div>
-          <div class="field" id="targetField" style="display:none;"><label>目标跃首 (m)</label><input id="xt" type="number" step="1" value="510"></div>
+          <div class="field"><label>消力池起点 (m)</label><input id="bx0" type="number" step="1" value="150"></div>
+          <div class="field"><label>消力池终点 (m)</label><input id="bx1" type="number" step="1" value="170"></div>
+          <div class="field" id="targetField" style="display:none;"><label>目标跃首 (m)</label><input id="xt" type="number" step="1" value="160"></div>
         </div>
         <div class="row"><button id="runBtn">正算水跃</button></div>
         <div class="note">自由堰、自由孔流；消力池不参与水力，只作位置判据。</div>
@@ -120,12 +129,19 @@
           <button data-q="开度1.2时跃尾在哪">开度 1.2 算跃尾</button>
           <button data-q="为什么现在的水跃不在池里">解释当前结果</button>
           <button data-q="可用开度窗口多宽，灵敏度多少">窗口与灵敏度</button>
+          <button data-q="反算：跃首调到 158 m">反算跃首 158</button>
+          <button data-q="反算：跃首调到 160 m">反算跃首 160</button>
+          <button data-q="反算：跃首调到 162 m">反算跃首 162</button>
+          <button data-q="反算：让跃尾回到池内">反算跃尾回池</button>
         </div>
         <div class="chips" id="caseChips">
           <button data-case="small">试算：Q=25 小洪水</button>
           <button data-case="design">试算：Q=30 设计</button>
           <button data-case="large">试算：Q=36 大洪水</button>
-          <button data-case="pool30">试算：池 500–530</button>
+          <button data-case="pool30">试算：池 150–190</button>
+          <button data-case="randA">随机开度求跃位</button>
+          <button data-case="randPool">随机池位求开度</button>
+          <button data-case="randQ">随机来水</button>
         </div>
         <div class="chatInput">
           <input id="aiInput" placeholder="例如：帮我把跃首调到 510 m">
@@ -182,6 +198,19 @@
 
   </div>
 </div>
+
+<section class="formulaWrap" id="formulaCard">
+  <h2>计算公式与假定 <span>力学链条：堰流 → 堰面能量 → 急流 → 共轭 → 闸前缓流</span></h2>
+  <div class="formulaGrid">
+    <div class="fItem"><b>① 宽顶堰自由出流</b><code>Q = m · b_w · √(2g) · H₀^(3/2)</code><small>m 为堰流系数，默认 0.385；H₀ 为堰上总水头。</small></div>
+    <div class="fItem"><b>② 堰面跌水（能量方程）</b><code>h₁ + q²/(2g h₁²φ²) = z_c + H₀</code><small>φ 为堰面流速系数；解出堰脚 h₁ 与 Fr₁。</small></div>
+    <div class="fItem"><b>③ 急流/缓流渐变流</b><code>dh/dx = (i₀ − S_f) / (1 − Fr²)</code><small>S_f 用曼宁公式；急流段与闸前缓流段分别积分。</small></div>
+    <div class="fItem"><b>④ 水跃共轭</b><code>h₂ = h₁/2 · (√(1 + 8Fr₁²) − 1)</code><small>矩形断面；梯形断面用动量函数 M(h) 数值求根。</small></div>
+    <div class="fItem"><b>⑤ 闸孔出流</b><code>Q = μ · b_g · a · √(2g(h_g − z_s))</code><small>自由孔流；闸全开、开度高于水面时尾水由正常水深 h₀ 控制。</small></div>
+    <div class="fItem"><b>⑥ 跃长与判定</b><code>L_j = 6.9(h₂ − h₁)；[x_j, x_j+L_j] ⊆ [x_pool,start, x_pool,end]</code><small>按整个水跃区间判定，而不是只看跃首。</small></div>
+  </div>
+  <div class="formulaNote">假定：恒定流、自由堰、自由孔流、消力池不参与水力；侧收缩、实用堰、池内消力墩/尾坎不在模型内。</div>
+</section>
 
 <script>
 const $ = s => document.querySelector(s);
@@ -663,7 +692,23 @@ document.querySelectorAll("#caseChips button").forEach(b=>b.addEventListener("cl
   if(k==="small"){ $("#Q").value=25; }
   if(k==="design"){ $("#Q").value=30; }
   if(k==="large"){ $("#Q").value=36; }
-  if(k==="pool30"){ $("#bx0").value=500; $("#bx1").value=530; $("#xt").value=515; }
+  if(k==="pool30"){ $("#bx0").value=150; $("#bx1").value=190; $("#xt").value=170; }
+  if(k==="randA"){
+    $("#ga").value=(0.95+Math.random()*0.65).toFixed(3);
+    setMode("forward"); await doForward(); return;
+  }
+  if(k==="randQ"){
+    $("#Q").value=(20+Math.random()*20).toFixed(1);
+    setMode("forward"); await doForward(); return;
+  }
+  if(k==="randPool"){
+    const wx=+$("#ws").value;
+    const b0=Math.max(wx+10, wx+20+Math.random()*120);
+    $("#bx0").value=b0.toFixed(0);
+    $("#bx1").value=(b0+20+Math.random()*30).toFixed(0);
+    $("#xt").value=(b0+10).toFixed(0);
+    setMode("inverse"); await doInverse(); return;
+  }
   setMode("forward"); await doForward();
 }));
 $("#aiSend").addEventListener("click",()=>{
