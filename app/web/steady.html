@@ -202,13 +202,15 @@
 <section class="formulaWrap" id="formulaCard">
   <h2>计算公式与假定 <span>力学链条：堰流 → 堰面能量 → 急流 → 共轭 → 闸前缓流</span></h2>
   <div class="formulaGrid">
-    <div class="fItem"><b>① 宽顶堰自由出流</b><code>Q = m · b_w · √(2g) · H₀^(3/2)</code><small>m 为堰流系数，默认 0.385；H₀ 为堰上总水头。</small></div>
-    <div class="fItem"><b>② 堰面跌水（能量方程）</b><code>h₁ + q²/(2g h₁²φ²) = z_c + H₀</code><small>φ 为堰面流速系数；解出堰脚 h₁ 与 Fr₁。</small></div>
-    <div class="fItem"><b>③ 急流/缓流渐变流</b><code>dh/dx = (i₀ − S_f) / (1 − Fr²)</code><small>S_f 用曼宁公式；急流段与闸前缓流段分别积分。</small></div>
-    <div class="fItem"><b>④ 水跃共轭</b><code>h₂ = h₁/2 · (√(1 + 8Fr₁²) − 1)</code><small>矩形断面；梯形断面用动量函数 M(h) 数值求根。</small></div>
-    <div class="fItem"><b>⑤ 闸孔出流</b><code>Q = μ · b_g · a · √(2g(h_g − z_s))</code><small>自由孔流；闸全开、开度高于水面时尾水由正常水深 h₀ 控制。</small></div>
-    <div class="fItem"><b>⑥ 跃长与判定</b><code>L_j = 6.9(h₂ − h₁)；[x_j, x_j+L_j] ⊆ [x_pool,start, x_pool,end]</code><small>按整个水跃区间判定，而不是只看跃首。</small></div>
-  </div>
+    <div class="fItem"><b>① 宽顶堰自由出流</b><code>Q = m · b<sub>w</sub> · √(2g) · H<sub>0</sub><sup>3/2</sup></code><small>m 为堰流系数，默认 0.385；H<sub>0</sub> 为堰上总水头。</small></div>
+    <div class="fItem"><b>② 堰面跌水（能量方程）</b><code>h<sub>1</sub> + q<sup>2</sup>/(2g h<sub>1</sub><sup>2</sup>φ<sup>2</sup>) = z<sub>c</sub> + H<sub>0</sub></code><small>φ 为堰面流速系数；解出堰脚 h<sub>1</sub> 与 Fr<sub>1</sub>。</small></div>
+    <div class="fItem"><b>③ 急流/缓流渐变流</b><code>dh/dx = (i<sub>0</sub> − S<sub>f</sub>) / (1 − Fr<sup>2</sup>)</code><small>S<sub>f</sub> 用曼宁公式；急流段与闸前缓流段分别积分。</small></div>
+    <div class="fItem"><b>④ 水跃共轭</b><code>h<sub>2</sub> = h<sub>1</sub>/2 · (√(1 + 8Fr<sub>1</sub><sup>2</sup>) − 1)</code><small>矩形断面；梯形断面用动量函数 M(h) 数值求根。</small></div>
+    <div class="fItem"><b>⑤ 闸孔出流</b><code>Q = μ · b<sub>g</sub> · a · √(2g(h<sub>g</sub> − z<sub>s</sub>))</code><small>自由孔流；闸全开、开度高于水面时尾水由正常水深 h<sub>0</sub> 控制。</small></div>
+    <div class="fItem"><b>⑥ 跃长与判定</b><code>L<sub>j</sub> = 6.9(h<sub>2</sub> − h<sub>1</sub>)</code><small>[x<sub>j</sub>, x<sub>j</sub>+L<sub>j</sub>] ⊆ [x<sub>pool,start</sub>, x<sub>pool,end</sub>]，按整个水跃区间判定。</small></div>
+    <div class="fItem"><b>⑦ 正常/临界水深</b><code>Q = A R<sup>2/3</sup>√i<sub>0</sub>/n；Fr<sup>2</sup> = Q<sup>2</sup>T/(gA<sup>3</sup>) = 1</code><small>用于 h<sub>0</sub>、h<sub>c</sub> 与坡型判断。</small></div>
+    <div class="fItem"><b>⑧ 闸门临界开度</b><code>a<sub>ctrl</sub> = Q / (μ b<sub>g</sub> √(2g(h<sub>0</sub> − z<sub>s</sub>)))</code><small>超过此开度，闸门不再控制尾水，跃位不再随开度变化。</small></div>
+  </div></div>
   <div class="formulaNote">假定：恒定流、自由堰、自由孔流、消力池不参与水力；侧收缩、实用堰、池内消力墩/尾坎不在模型内。</div>
 </section>
 
@@ -270,6 +272,7 @@ function drawProfile(r){
   const all=(x,h)=>{zmin=Math.min(zmin,bed(x),bed(x)+h);zmax=Math.max(zmax,bed(x)+h);};
   r.profile.x.forEach((x,i)=>all(x,r.profile.h[i]));
   r.profile.x_tw.forEach((x,i)=>all(x,r.profile.h_tw[i]));
+  (r.profile.x_up||[]).forEach((x,i)=>all(x,(r.profile.h_up||[])[i]));
   zmin=Math.min(zmin,bed(xmax),bed(wx)+wz); zmax=Math.max(zmax,zmin+1);
   const pad={l:60,r:20,t:26,b:38};
   const X=v=>pad.l+(v-xmin)/(xmax-xmin||1)*(W-pad.l-pad.r);
@@ -303,11 +306,17 @@ function drawProfile(r){
   ctx.fillStyle="#2f7d54"; ctx.font="600 11px sans-serif"; ctx.textAlign="center";
   ctx.fillText("堰 z_c="+fmt(wz,2)+" m",X(wx),Y(bed(wx)+wz)-6);
 
-  // 堰上游水面（近似用堰上水深）+ 堰顶跌水
+  // 堰上游回水曲线 + 堰顶跌水
   const hu = r.hu || 0;
+  const xu = r.profile.x_up || [], huArr = r.profile.h_up || [];
   ctx.beginPath();
-  ctx.moveTo(X(xmin), Y(bed(xmin)+hu));
-  ctx.lineTo(X(wx), Y(bed(wx)+hu));
+  let started=false;
+  for(let i=0;i<xu.length;i++){
+    if(xu[i]<xmin||xu[i]>xmax) continue;
+    const yy=Y(bed(xu[i])+huArr[i]);
+    started?ctx.lineTo(X(xu[i]),yy):ctx.moveTo(X(xu[i]),yy); started=true;
+  }
+  if(!started){ctx.moveTo(X(xmin),Y(bed(xmin)+hu));}
   ctx.strokeStyle="#2e6da4"; ctx.lineWidth=2.4; ctx.stroke();
   ctx.save(); ctx.setLineDash([5,3]); ctx.strokeStyle="#c9741f"; ctx.lineWidth=1.6;
   ctx.beginPath();
@@ -380,9 +389,15 @@ function drawCurve(pts,target,basin){
   const cv=$("#cCurve"),ctx=cv.getContext("2d");
   const dpr=window.devicePixelRatio||1,W=cv.clientWidth,H=270;
   cv.width=W*dpr;cv.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,W,H);
-  if(!pts||!pts.length)return;
+  if(!pts||!pts.length){
+    ctx.fillStyle="#8b98a6";ctx.font="13px sans-serif";ctx.textAlign="center";
+    ctx.fillText("当前工况没有可用跃位点；请调整来水/堰/池位",W/2,H/2);
+    return;
+  }
   const pad={l:70,r:20,t:26,b:40};
-  const xmin=basin[0]-10, xmax=basin[1]+10;
+  const px=pts.map(p=>p.x);
+  const xmin=Math.min(basin[0]-10, Math.min(...px)-2);
+  const xmax=Math.max(basin[1]+10, Math.max(...px)+2);
   const amax=10;
   const X=v=>pad.l+(v-xmin)/(xmax-xmin||1)*(W-pad.l-pad.r);
   const Y=v=>H-pad.b-v/amax*(H-pad.t-pad.b);
@@ -694,20 +709,40 @@ document.querySelectorAll("#caseChips button").forEach(b=>b.addEventListener("cl
   if(k==="large"){ $("#Q").value=36; }
   if(k==="pool30"){ $("#bx0").value=150; $("#bx1").value=190; $("#xt").value=170; }
   if(k==="randA"){
-    $("#ga").value=(0.95+Math.random()*0.65).toFixed(3);
-    setMode("forward"); await doForward(); return;
+    const a=(0.95+Math.random()*0.65);
+    $("#ga").value=a.toFixed(3);
+    addChat("a","随机开度 a="+a.toFixed(3)+" m，正在正算跃位…");
+    setMode("forward"); await doForward();
+    addChat("a", lastRes && lastRes.ok
+      ? "结果：跃首 "+fmt(lastRes.xj,1)+" m，跃尾 "+fmt(lastRes.tail_x,1)+
+        " m，判定 "+lastRes.pool_verdict+"。"
+      : "该随机开度下没有形成稳定水跃。");
+    return;
   }
   if(k==="randQ"){
-    $("#Q").value=(20+Math.random()*20).toFixed(1);
-    setMode("forward"); await doForward(); return;
+    const q=(20+Math.random()*20);
+    $("#Q").value=q.toFixed(1);
+    addChat("a","随机来水 Q="+q.toFixed(1)+" m³/s，正在重算…");
+    setMode("forward"); await doForward();
+    addChat("a", lastRes && lastRes.ok
+      ? "结果：跃首 "+fmt(lastRes.xj,1)+" m，跃尾 "+fmt(lastRes.tail_x,1)+
+        " m，判定 "+lastRes.pool_verdict+"。"
+      : "该来水下没有形成稳定水跃。");
+    return;
   }
   if(k==="randPool"){
-    const wx=+$("#ws").value;
-    const b0=Math.max(wx+10, wx+20+Math.random()*120);
-    $("#bx0").value=b0.toFixed(0);
-    $("#bx1").value=(b0+20+Math.random()*30).toFixed(0);
-    $("#xt").value=(b0+10).toFixed(0);
-    setMode("inverse"); await doInverse(); return;
+    // 先用当前工况找自然跃位，再围绕它生成可行池位
+    const cur=await post("/api/steady/jump",payload());
+    const base=(cur.ok&&cur.xj!=null)?cur.xj:(+$("#ws").value+15);
+    const b0=Math.max(+$("#ws").value+5, base-20+Math.random()*10);
+    const b1=b0+25+Math.random()*25;
+    const xt=b0+8+Math.random()*10;
+    $("#bx0").value=b0.toFixed(0); $("#bx1").value=b1.toFixed(0); $("#xt").value=xt.toFixed(0);
+    addChat("a","随机池位 "+b0.toFixed(0)+"–"+b1.toFixed(0)+" m，目标跃首 "+
+      xt.toFixed(0)+" m，正在反算开度…");
+    setMode("inverse"); await doInverse();
+    addChat("a", "反算结果已更新；若提示不可行，说明该池位超出当前来水的可调范围。");
+    return;
   }
   setMode("forward"); await doForward();
 }));

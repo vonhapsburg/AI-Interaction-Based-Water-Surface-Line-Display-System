@@ -165,6 +165,8 @@ def solve(Q, b=6.0, m=0.0, n=0.015, i0=0.001, L=3000.0,
     hk = 2.0 * H0 / 3.0
     z = float(weir_z)
     hu = z + H0
+    # 堰上游回水：以堰前水深为上边界，向上游积分 M1/M2
+    x_up, h_up = _march(Q, b, m, n, i0, weir_s, hu, 0.0, nx=240)
     h1_toe, Fr_toe = _toe_depth(Q, b, z, H0, phi)
 
     # 堰脚到闸的急流段；到临界断面即停，不能越到缓流
@@ -285,7 +287,8 @@ def solve(Q, b=6.0, m=0.0, n=0.015, i0=0.001, L=3000.0,
         "gate_controlled": gate_controlled,
         "a_ctrl": a_ctrl,
         "basin": [basin_x0, basin_x1],
-        "profile": {"x": x_s, "h": h_s, "x_tw": x_t, "h_tw": h_t},
+        "profile": {"x": x_s, "h": h_s, "x_tw": x_t, "h_tw": h_t,
+                    "x_up": x_up, "h_up": h_up},
     }
 
 
