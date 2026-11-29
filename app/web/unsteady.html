@@ -236,6 +236,17 @@
   .miniBtn{width:auto;margin:0;padding:4px 10px;font-size:12px;
            background:#eef3f8;color:#2f4b66;border:1px solid #dbe6f1;border-radius:6px;}
   .miniBtn:hover{background:#dfeaf5;}
+  .promo{background:linear-gradient(90deg,#eaf3fb,#f6fbff);border-bottom:1px solid var(--line2);}
+  .promo-in{max-width:1500px;margin:0 auto;padding:10px 16px;display:flex;align-items:center;
+            gap:10px;flex-wrap:wrap;}
+  .promo-badge{background:#c0392b;color:#fff;font-size:11px;font-weight:700;
+               border-radius:4px;padding:1px 6px;}
+  .promo-in b{font-size:14px;color:#1f4e79;}
+  .promo-desc{font-size:12px;color:#5b6b7b;}
+  .promo-btn{margin-left:auto;background:#2e6da4;color:#fff;border:0;cursor:pointer;
+             font-size:12.5px;font-weight:600;padding:6px 14px;border-radius:99px;
+             box-shadow:0 1px 3px rgba(31,78,121,.3);}
+  .promo-btn:hover{background:#255a8a;}
 </style>
 </head>
 <body>
@@ -264,6 +275,15 @@ window.addEventListener("unhandledrejection", function(e){
   <span class="sub" id="modelSub">扩散波（瞬时流态法）· 教材 8.10.3 · 忽略惯性项</span>
   <a href="/">← 返回恒定流系统</a>
 </header>
+
+<div class="promo" id="promoSchedule">
+  <div class="promo-in">
+    <span class="promo-badge">新</span>
+    <b>调度功能</b>
+    <span class="promo-desc">多轮对话 · 约束寻优 · 方案对比 · 削峰调度 · 一键应用到演进</span>
+    <button class="promo-btn" id="promoSchBtn" type="button">立即打开 →</button>
+  </div>
+</div>
 
 <div class="modebar">
   <div class="modebar-in">
@@ -1354,6 +1374,8 @@ function applyGatePatch(g){
 }
 
 function switchView(v){
+  const promo = $("#promoSchedule");
+  if(promo) promo.style.display = (v === "schedule") ? "none" : "";
   const ev = document.querySelector(".wrap");
   const sv = $("#scheduleView");
   const mb = document.querySelector(".modebar");
@@ -1375,6 +1397,7 @@ function switchView(v){
 }
 if($("#tabEvolve")) $("#tabEvolve").addEventListener("click", ()=>switchView("evolve"));
 if($("#tabSchedule")) $("#tabSchedule").addEventListener("click", ()=>switchView("schedule"));
+if($("#promoSchBtn")) $("#promoSchBtn").addEventListener("click", ()=>switchView("schedule"));
 
 function refreshScheduleHint(){
   const g = currentGate();
