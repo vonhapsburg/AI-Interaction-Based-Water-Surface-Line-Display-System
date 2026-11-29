@@ -332,7 +332,20 @@ def run(L=10000.0, b=5.0, m=0.0, n=0.015, i0=0.001,
     if gate_on:
         for _st in structs:
             stations.add(_st["seg"])
-    stations = sorted(stations)
+    # 结构所在节点上的 Q 是内边界两侧的平均值，直接作为“断面过程线”会画成锯齿；
+    # 诊断断面移到相邻节点，结构本身仍由 ⑤ 图单独展示。
+    _struct_segs = {int(_st["seg"]) for _st in structs} if gate_on else set()
+    _station_set = set(stations)
+    for _seg in sorted(_struct_segs):
+        if _seg not in _station_set:
+            continue
+        for _cand in (_seg + 1, _seg - 1, _seg + 2, _seg - 2):
+            if 0 < _cand < Nx - 1 and _cand not in _struct_segs \
+                    and _cand not in _station_set:
+                _station_set.remove(_seg)
+                _station_set.add(_cand)
+                break
+    stations = sorted(_station_set)
     t_hist, h_st, Q_st = [], [], []
     max_courant = 0.0
     rec_every = max(1, steps // 600)
@@ -391,11 +404,20 @@ def run(L=10000.0, b=5.0, m=0.0, n=0.015, i0=0.001,
                 _st["_reg"], _st["_sig"] = "dry", 0.0
             else:
                 _r = _h2 / _h1
-                if _r < 0.80:
+                _prev = _st.get("_reg")
+                if _prev == "submerged":
+                    _is_sub = _r > 0.75
+                else:
+                    _is_sub = _r > 0.82
+                if not _is_sub:
                     _st["_reg"], _st["_sig"] = "free", 1.0
                     _st["_passive"] = False
                 else:
-                    _st["_reg"], _st["_sig"] = "submerged", _sigma_weir(_r)
+                    _new_sig = _sigma_weir(_r)
+                    _old_sig = float(_st.get("_sig", _new_sig) or _new_sig)
+                    _st["_reg"] = "submerged"
+                    # 轻阻尼，避免 σ 随当地水深每步抖动
+                    _st["_sig"] = 0.65 * _new_sig + 0.35 * _old_sig
                     # 只有“深淹没 + 高尾水”才降级；自由堰/浅淹没仍施加堰流关系
                     _st["_passive"] = bool(_r > 0.95 and
                                            h_dn > (_st["z_s"] + 2.0))
@@ -549,7 +571,8 @@ def run(L=10000.0, b=5.0, m=0.0, n=0.015, i0=0.001,
     for k, idx in enumerate(stations):
         qs = [row[k] for row in Q_st]
         hs = [row[k] for row in h_st]
-        ipk = int(np.argmax(qs))
+        _i0 = min(len(qs) - 1, max(1, len(qs) // 50))
+        ipk = _i0 + int(np.argmax(qs[_i0:]))
         stations_out.append({
             "x": round(float(x[idx]), 1),
             "Q": [round(v, 4) for v in qs[::keep]],

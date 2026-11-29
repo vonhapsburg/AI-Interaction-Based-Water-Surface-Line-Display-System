@@ -557,6 +557,7 @@ window.addEventListener("unhandledrejection", function(e){
             <tbody id="peakTable"><tr><td colspan="3" style="color:#8b98a6">尚未计算</td></tr></tbody>
           </table>
           <div class="note" id="peakNote" style="margin-top:6px;">削峰、展宽、滞后是扩散波相对运动波多出来的两个特征（坦化）。</div>
+          <div class="note" style="margin-top:4px;">含闸/堰时，结构物所在断面改用相邻节点画过程线，避免内边界两侧流量差造成锯齿；闸/堰本身的流量见 ⑤。</div>
         </div>
       </div>
     </section>
@@ -2845,24 +2846,18 @@ function drawWeirRate(R){
     i ? ctx.lineTo(X(H), Y(q)) : ctx.moveTo(X(H), Y(q));
   }
   ctx.stroke();
-  ctx.strokeStyle = "#b23c4a"; ctx.lineWidth = 2; ctx.setLineDash([5,3]);
-  ctx.beginPath();
+  // 运行轨迹按时间顺序连线会形成“红网格”；这里只画散点
+  ctx.fillStyle = "rgba(106,76,147,.55)";
   for(let i=0;i<n;i++){
-    const Qw = g.m * g.b_w * Math.sqrt(2 * 9.81) * Math.pow(Math.max(H0[i],0), 1.5) * (g.sig_hist && g.sig_hist[i] || 1);
-    i ? ctx.lineTo(X(H0[i]), Y(Qw)) : ctx.moveTo(X(H0[i]), Y(Qw));
-  }
-  ctx.stroke(); ctx.setLineDash([]);
-  ctx.fillStyle = "#6a4c93";
-  for(let i=0;i<n;i+=Math.max(1, Math.floor(n/40))){
-    ctx.beginPath(); ctx.arc(X(H0[i]), Y(Q[i]), 2.2, 0, 2*Math.PI); ctx.fill();
+    ctx.beginPath(); ctx.arc(X(H0[i]), Y(Q[i]), 1.8, 0, 2*Math.PI); ctx.fill();
   }
   ctx.fillStyle = "#5b6b7b"; ctx.font = "11px sans-serif";
   ctx.textAlign = "center"; ctx.fillText("堰上水头 H0 (m)", (pad.l+w-pad.r)/2, h-12);
   ctx.save(); ctx.translate(10,(pad.t+h-pad.b)/2); ctx.rotate(-Math.PI/2);
   ctx.fillText("过堰 Q (m³/s)",0,0); ctx.restore();
   const note = $("#weirRateNote");
-  if(note) note.textContent = "自由曲线 Q=m·b·√(2g)·H0^1.5；虚线为按淹没系数折算；紫点=本次运行（" +
-    n + " 个采样）。";
+  if(note) note.textContent = "自由曲线 Q=m·b·√(2g)·H0^1.5；紫点=本次运行的时间轨迹（" +
+    n + " 个采样，按点看，不按连线看）。";
 }
 
 function drawWeirZoom(R){
