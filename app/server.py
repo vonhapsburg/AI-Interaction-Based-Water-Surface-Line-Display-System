@@ -29,7 +29,7 @@ from agent.merge import merge, turn, missing_of   # noqa: E402
 from agent import llm, adapter, legality, chat as chatmod, generator   # noqa: E402
 import gvf_core                                   # noqa: E402
 
-BUILD_ID = "2026-11-28-gate40"
+BUILD_ID = "2026-11-28-gate41"
 STATE = {"slots": {}, "texts": [], "raws": [], "chat": []}
 CACHE = {"params": None, "result": None}
 LOCK = threading.Lock()
@@ -915,6 +915,92 @@ class Handler(SimpleHTTPRequestHandler):
             except Exception as e:
                 return self._json({"ok": False,
                                    "error": "%s: %s" % (type(e).__name__, e)}, 500)
+
+        # ---- 恒定堰-闸水跃：AI 参谋 ----
+        if path == "/api/steady/ai":
+            try:
+                import re as _re
+                from steady_mixed import solve as _sj, solve_inverse as _si
+                params = dict(body.get("params") or {})
+                text = (body.get("text") or "").strip()
+                if not text:
+                    return self._json({"ok": False, "error": "text 为空"}, 400)
+                bx0, bx1 = params.get("basin_x0"), params.get("basin_x1")
+                target = None
+                _m = _re.search(r"(?:调到|目标|池中|池内|落在|位于)[^0-9]{0,12}"
+                                r"(\d+(?:\.\d+)?)\s*m", text)
+                if _m:
+                    target = float(_m.group(1))
+                elif bx0 is not None and bx1 is not None:
+                    target = 0.5 * (float(bx0) + float(bx1))
+                inverse = bool(_re.search(
+                    r"反算|调到|池中|池内|落在|需要.*开度|开度.*多少", text))
+                _a = _re.search(r"开度[^0-9]{0,6}(\d+(?:\.\d+)?)", text)
+                if _a and not _re.search(r"调到|池中|池内|反算", text):
+                    inverse = False
+                    params["gate_a"] = float(_a.group(1))
+
+                facts = {"Q": params.get("Q"), "target": target,
+                         "basin": [bx0, bx1]}
+                act, a_val, res = None, None, None
+                if inverse:
+                    kw = {k: v for k, v in params.items()
+                          if k not in ("gate_a", "model")}
+                    kw["x_target"] = target
+                    inv = _si(**kw)
+                    facts["inverse"] = {
+                        "ok": inv.get("ok"), "a": inv.get("a"),
+                        "x_forward": inv.get("x_forward"),
+                        "error": inv.get("error"),
+                        "sensitivity": inv.get("sensitivity")}
+                    if inv.get("ok"):
+                        act, a_val = "set_opening", inv.get("a")
+                        res = inv.get("forward") or {}
+                else:
+                    res = _sj(**{k: v for k, v in params.items() if k != "model"})
+                if res:
+                    facts["result"] = {
+                        "ok": res.get("ok"), "status": res.get("status"),
+                        "xj": res.get("xj"), "h1": res.get("h1"),
+                        "h2": res.get("h2"), "Fr1": res.get("Fr1"),
+                        "sigma": res.get("sigma"), "in_basin": res.get("in_basin"),
+                        "Lj": res.get("Lj")}
+
+                reply, used = "", False
+                try:
+                    rep = llm.chat([
+                        {"role": "system", "content":
+                         "你是水力学与消能设计助手。根据给定计算结果，用中文给 2–3 句"
+                         "工程建议；只能使用给定数据中的数字，不得编造；不可行时说明原因"
+                         "和可调整方向。不要输出 JSON。"},
+                        {"role": "user", "content":
+                         "用户问题：" + text + "\n计算结果：" +
+                         json.dumps(facts, ensure_ascii=False, default=float)},
+                    ], max_tokens=520, temperature=0.35)
+                    if isinstance(rep, dict) and rep.get("text"):
+                        reply = str(rep["text"]).strip()
+                        used = True
+                except Exception:
+                    pass
+                if not reply:
+                    if inverse and facts.get("inverse", {}).get("ok"):
+                        reply = ("建议把闸门开到 %.3f m；正算回代跃首 %.1f m，目标 %.1f m。"
+                                 % (a_val, facts["inverse"].get("x_forward") or 0, target))
+                    elif inverse:
+                        reply = "反算不可行：" + str(facts.get("inverse", {}).get("error") or "")
+                    elif res and res.get("ok"):
+                        reply = ("当前跃首 %.1f m，h1=%.2f m，Fr1=%.2f，%s。"
+                                 % (res.get("xj") or 0, res.get("h1") or 0,
+                                    res.get("Fr1") or 0,
+                                    "在消力池内" if res.get("in_basin") else "不在消力池内"))
+                    else:
+                        reply = "当前工况没有找到稳定水跃。"
+                return self._json({"ok": True, "act": act, "a": a_val,
+                                   "reply": reply, "ai_used": used,
+                                   "facts": facts})
+            except Exception as e:
+                return self._json({"ok": False, "error": "%s: %s"
+                                   % (type(e).__name__, e)}, 500)
 
         # ---- 恒定堰-闸水跃：正算 / 反算 ----
         if path == "/api/steady/jump":

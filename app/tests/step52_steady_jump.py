@@ -53,10 +53,18 @@ def main():
 
     html = urllib.request.urlopen(BASE + "/steady.html", timeout=10).read().decode("utf-8")
     check("消能页可访问", "堰-闸联合调节" in html and 'id="cProfile"' in html)
-    check("消能页有正算/反算", 'id="fwd"' in html and 'id="inv"' in html)
+    check("消能页有正算/反算", 'id="mFwd"' in html and 'id="mInv"' in html and 'id="runBtn"' in html)
     check("消能页有开度曲线", 'id="cCurve"' in html)
     check("主页面有消能入口", "/steady.html" in
+          urllib.request.urlopen(BASE + "/", timeout=10).read().decode("utf-8"))
+    check("非恒定页不再放消能", "/steady.html" not in
           urllib.request.urlopen(BASE + "/unsteady.html", timeout=10).read().decode("utf-8"))
+    r = post("/api/steady/ai", {"text": "把水跃调到消力池中",
+                                  "params": BASE_CASE})
+    check("AI 参谋可响应", r.get("ok") and (r.get("reply") or ""), r)
+    check("AI 给出开度或解释", r.get("act") == "set_opening" or "水跃" in (r.get("reply") or ""), r.get("act"))
+    check("消能页有 AI 聊天", "AI 参谋" in html and "aiSend" in html)
+    check("正反算表单分离", "openField" in html and "targetField" in html)
 
     print("=" * 60)
     print("通过 %d / %d" % (OK, TOTAL))
