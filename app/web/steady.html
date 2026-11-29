@@ -47,6 +47,11 @@
   .chatInput input{flex:1;padding:7px 8px;border:1px solid #cfdae6;border-radius:6px;font:12.5px inherit;}
   .chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:7px;}
   .chips button{background:#f0f5fa;color:var(--sub);border:1px solid var(--line);font-size:11.5px;padding:4px 8px;}
+  .leftCol{display:flex;flex-direction:column;}
+  #aiCard{order:1;resize:both;overflow:auto;min-height:250px;max-height:460px;}
+  #formCard{order:2;}
+  #aiCard.max{position:fixed;left:16px;top:16px;right:16px;bottom:16px;z-index:9999;max-height:none;resize:none;box-shadow:0 20px 60px rgba(0,0,0,.35);}
+  .maxBtn{margin-left:auto;background:#eef4fb;color:var(--blue);padding:3px 8px;font-size:12px;}
   @media(max-width:1000px){.wrap{grid-template-columns:1fr;}.result{grid-template-columns:repeat(2,1fr);}}
 </style>
 </head>
@@ -58,8 +63,8 @@
 </header>
 
 <div class="wrap">
-  <div>
-    <section class="card">
+  <div class="leftCol">
+    <section class="card" id="formCard">
       <h2>计算模式</h2>
       <div class="body">
         <div class="modeTabs">
@@ -77,6 +82,7 @@
           <div class="field"><label>堰顶高程 z_c (m)</label><input id="wz" type="number" step="0.1" value="1.5"></div>
           <div class="field"><label>堰宽 b_w (m)</label><input id="wbw" type="number" step="0.1" value="6"></div>
           <div class="field"><label>堰流系数 m</label><input id="wm" type="number" step="0.001" value="0.385"></div>
+          <div class="field"><label>堰顶长度 L_w (m)</label><input id="wl" type="number" step="0.1" value="5"></div>
           <div class="field"><label>闸宽 b_g (m)</label><input id="gbw" type="number" step="0.1" value="6"></div>
           <div class="field"><label>闸流量系数 μ</label><input id="gmu" type="number" step="0.01" value="0.62"></div>
           <div class="field" id="openField"><label>闸门开度 a (m)</label><input id="ga" type="number" step="0.01" value="1.20"></div>
@@ -92,16 +98,26 @@
       </div>
     </section>
 
-    <section class="card">
-      <h2>AI 参谋 <span class="tag">DeepSeek · 结果可追溯</span></h2>
+    <section class="card" id="aiCard">
+      <h2>AI 参谋 <span class="tag">DeepSeek · 结果可追溯</span>
+        <button id="aiMax" class="maxBtn" type="button" title="放大/还原">⤢</button></h2>
       <div class="body">
         <div class="chatLog" id="chatLog">
           <div class="a">可以直接说：“把水跃调到消力池中”“开度 1.0 时跃位在哪”“为什么不可行”。</div>
         </div>
-        <div class="chips">
+        <div class="chips" id="askChips">
           <button data-q="把水跃调到消力池中">把水跃调到池中</button>
+          <button data-q="把跃尾调回池内">把跃尾调回池内</button>
           <button data-q="开度1.0时水跃在哪">开度 1.0 算跃位</button>
+          <button data-q="开度1.2时跃尾在哪">开度 1.2 算跃尾</button>
           <button data-q="为什么现在的水跃不在池里">解释当前结果</button>
+          <button data-q="可用开度窗口多宽，灵敏度多少">窗口与灵敏度</button>
+        </div>
+        <div class="chips" id="caseChips">
+          <button data-case="small">试算：Q=25 小洪水</button>
+          <button data-case="design">试算：Q=30 设计</button>
+          <button data-case="large">试算：Q=36 大洪水</button>
+          <button data-case="pool30">试算：池 500–530</button>
         </div>
         <div class="chatInput">
           <input id="aiInput" placeholder="例如：帮我把跃首调到 510 m">
@@ -123,6 +139,11 @@
         <span class="dash"><i style="border-color:var(--red);opacity:.45"></i>水跃跃长区</span>
         <span class="dash"><i style="border-color:#8b98a6"></i>渠底线</span>
       </div>
+    </section>
+
+    <section class="card">
+      <h2>①-2 堰-池-闸局部放大 <span class="tag">跃变、跃长与池末线</span></h2>
+      <div class="canvasBox"><canvas id="cZoom" height="240"></canvas></div>
     </section>
 
     <section class="card">
@@ -151,6 +172,7 @@ function payload(){
     n:+$("#n").value, i0:+$("#i0").value, L:+$("#L").value,
     weir_s:+$("#ws").value, weir_z:+$("#wz").value,
     weir_bw:+$("#wbw").value, weir_m:+$("#wm").value,
+    weir_L:+$("#wl").value,
     gate_bw:+$("#gbw").value, gate_mu:+$("#gmu").value,
     gate_a:+$("#ga").value, gate_sill:+$("#gsill").value,
     phi:+$("#phi").value, sigma_d:+$("#sig").value,
@@ -262,16 +284,57 @@ function drawCurve(pts,target,basin){
   const cv=$("#cCurve"),ctx=cv.getContext("2d");
   const dpr=window.devicePixelRatio||1,W=cv.clientWidth,H=270;
   cv.width=W*dpr;cv.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,W,H);
-  if(!pts||pts.length<2)return;
-  const pad={l:66,r:20,t:22,b:38};
-  const xmin=Math.min(...pts.map(p=>p.x)),xmax=Math.max(...pts.map(p=>p.x));
-  const amin=0,amax=Math.max(...pts.map(p=>p.a));
+  if(!pts||!pts.length)return;
+  const pad={l:70,r:20,t:26,b:40};
+  const xmin=basin[0]-10, xmax=basin[1]+10;
+  const amax=10;
   const X=v=>pad.l+(v-xmin)/(xmax-xmin||1)*(W-pad.l-pad.r);
-  const Y=v=>H-pad.b-(v-amin)/(amax-amin||1)*(H-pad.t-pad.b);
-  ctx.fillStyle="rgba(46,109,164,.10)";ctx.fillRect(X(basin[0]),pad.t,Math.max(2,X(basin[1])-X(basin[0])),H-pad.t-pad.b);
-  if(target!=null){ctx.save();ctx.setLineDash([5,4]);ctx.strokeStyle="#2f7d54";ctx.beginPath();ctx.moveTo(X(target),pad.t);ctx.lineTo(X(target),H-pad.b);ctx.stroke();ctx.restore();}
-  ctx.beginPath();pts.forEach((p,i)=>{i?ctx.lineTo(X(p.x),Y(p.a)):ctx.moveTo(X(p.x),Y(p.a));});
-  ctx.strokeStyle="#2e6da4";ctx.lineWidth=2.4;ctx.stroke();
+  const Y=v=>H-pad.b-v/amax*(H-pad.t-pad.b);
+  // 池区
+  ctx.fillStyle="rgba(46,109,164,.10)";
+  ctx.fillRect(X(basin[0]),pad.t,Math.max(2,X(basin[1])-X(basin[0])),H-pad.t-pad.b);
+  // 可行点（跃尾也在池内）
+  const feas=pts.filter(p=>p.inside);
+  if(feas.length){
+    const amin=Math.min(...feas.map(p=>p.a)), amax2=Math.max(...feas.map(p=>p.a));
+    ctx.fillStyle="rgba(47,125,84,.16)";
+    ctx.fillRect(X(xmin),Y(amax2),W-pad.l-pad.r,Math.max(2,Y(amin)-Y(amax2)));
+    ctx.fillStyle="#2f7d54"; ctx.font="600 11.5px sans-serif"; ctx.textAlign="left";
+    ctx.fillText("可用开度窗口 "+( (amax2-amin)*100 ).toFixed(1)+" cm",pad.l+6,pad.t+13);
+  }
+  if(target!=null){
+    ctx.save();ctx.setLineDash([5,4]);ctx.strokeStyle="#2f7d54";
+    ctx.beginPath();ctx.moveTo(X(target),pad.t);ctx.lineTo(X(target),H-pad.b);ctx.stroke();ctx.restore();
+    ctx.fillStyle="#2f7d54";ctx.font="11px sans-serif";ctx.textAlign="center";
+    ctx.fillText("目标",X(target),pad.t-6);
+  }
+  // 只画连续有效段，断点不连
+  let seg=[];
+  const flush=()=>{
+    if(seg.length<2){seg=[];return;}
+    ctx.beginPath();seg.forEach((p,i)=>{i?ctx.lineTo(X(p.x),Y(p.a)):ctx.moveTo(X(p.x),Y(p.a));});
+    ctx.strokeStyle="#2e6da4";ctx.lineWidth=2.4;ctx.stroke();
+    seg=[];
+  };
+  pts.forEach(p=>{
+    if(p.x<xmin||p.x>xmax){flush();return;}
+    if(seg.length && Math.abs(p.a-seg[seg.length-1].a)>0.5) flush();
+    seg.push(p);
+  });
+  flush();
+  // 有效点
+  pts.forEach(p=>{
+    if(p.x<xmin||p.x>xmax)return;
+    ctx.fillStyle=p.inside?"#2f7d54":"#8b98a6";
+    ctx.beginPath();ctx.arc(X(p.x),Y(p.a),2.6,0,2*Math.PI);ctx.fill();
+  });
+  // 当前点
+  const cur=pts.find(p=>p.current);
+  if(cur){
+    ctx.fillStyle="#b23c4a";ctx.beginPath();ctx.arc(X(cur.x),Y(cur.a),4.5,0,2*Math.PI);ctx.fill();
+    ctx.fillStyle="#b23c4a";ctx.font="600 11px sans-serif";ctx.textAlign="left";
+    ctx.fillText("当前 a="+cur.a.toFixed(2),X(cur.x)+7,Y(cur.a)-6);
+  }
   ctx.strokeStyle="#cfd9e3";ctx.beginPath();ctx.moveTo(pad.l,pad.t);ctx.lineTo(pad.l,H-pad.b);ctx.lineTo(W-pad.r,H-pad.b);ctx.stroke();
   ctx.fillStyle="#7a8795";ctx.font="10px sans-serif";ctx.textAlign="right";
   for(let k=0;k<=4;k++){const v=amax*k/4;ctx.fillText(v.toFixed(1),pad.l-5,Y(v)+3);}
@@ -279,6 +342,65 @@ function drawCurve(pts,target,basin){
   for(let k=0;k<=5;k++){const v=xmin+(xmax-xmin)*k/5;ctx.fillText(v.toFixed(0),X(v),H-pad.b+15);}
   ctx.fillText("跃首位置 x_j (m)",(pad.l+W-pad.r)/2,H-8);
   ctx.save();ctx.translate(12,(pad.t+H-pad.b)/2);ctx.rotate(-Math.PI/2);ctx.fillText("闸门开度 a (m)",0,0);ctx.restore();
+  // 灵敏度/窗口文字
+  if(feas.length>1){
+    const fw=(Math.max(...feas.map(p=>p.a))-Math.min(...feas.map(p=>p.a)))*100;
+    ctx.fillStyle="#5b6b7b";ctx.font="11px sans-serif";ctx.textAlign="right";
+    ctx.fillText("窗口宽 "+fw.toFixed(1)+" cm；曲线越陡，灵敏度越高",W-pad.r,pad.t+13);
+  }
+}
+
+function drawZoom(r){
+  const cv=$("#cZoom"); if(!cv || !r || !r.profile) return;
+  const ctx=cv.getContext("2d");
+  const dpr=window.devicePixelRatio||1,W=cv.clientWidth,H=240;
+  cv.width=W*dpr;cv.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,W,H);
+  const bx0=+$("#bx0").value,bx1=+$("#bx1").value,wx=+$("#ws").value;
+  const xa=Math.min(wx-10,bx0-10), xb=Math.max(bx1+20,wx+20);
+  const pad={l:56,r:18,t:24,b:34};
+  let hmin=0,hmax=Math.max(r.h2||0,r.h1||0,r.h0||0,r.hc||0)*1.15;
+  const X=v=>pad.l+(v-xa)/(xb-xa||1)*(W-pad.l-pad.r);
+  const Y=v=>H-pad.b-v/hmax*(H-pad.t-pad.b);
+  // 池带
+  ctx.fillStyle="rgba(46,109,164,.10)";ctx.fillRect(X(bx0),pad.t,Math.max(2,X(bx1)-X(bx0)),H-pad.t-pad.b);
+  ctx.fillStyle="#2e6da4";ctx.font="11px sans-serif";ctx.textAlign="center";ctx.fillText("池",(X(bx0)+X(bx1))/2,pad.t-6);
+  // h0/hc
+  const dash=(h,c,label)=>{ctx.save();ctx.setLineDash([5,3]);ctx.strokeStyle=c;ctx.lineWidth=1;
+    ctx.beginPath();ctx.moveTo(X(xa),Y(h));ctx.lineTo(X(xb),Y(h));ctx.stroke();ctx.restore();
+    ctx.fillStyle=c;ctx.font="10px sans-serif";ctx.textAlign="left";ctx.fillText(label,X(xa)+2,Y(h)-3);};
+  if(r.h0)dash(r.h0,"#7d8b99","h0");
+  if(r.hc)dash(r.hc,"#b23c4a","hc");
+  // 水面（用近似水平水深；急流取剖面插值）
+  ctx.beginPath();
+  for(let i=0;i<r.profile.x.length;i++){
+    const x=r.profile.x[i]; if(x<xa||x>xb)continue;
+    i?ctx.lineTo(X(x),Y(r.profile.h[i])):ctx.moveTo(X(x),Y(r.profile.h[i]));
+  }
+  ctx.strokeStyle="#c9741f";ctx.lineWidth=2.4;ctx.stroke();
+  ctx.beginPath();
+  for(let i=0;i<r.profile.x_tw.length;i++){
+    const x=r.profile.x_tw[i]; if(x<xa||x>xb)continue;
+    i?ctx.lineTo(X(x),Y(r.profile.h_tw[i])):ctx.moveTo(X(x),Y(r.profile.h_tw[i]));
+  }
+  ctx.strokeStyle="#2e6da4";ctx.lineWidth=2.4;ctx.stroke();
+  // 跃区
+  if(r.xj!=null){
+    const xj=r.xj, tail=r.tail_x||xj+(r.Lj||0);
+    ctx.fillStyle="rgba(178,60,74,.18)";ctx.fillRect(X(xj),pad.t,Math.max(3,X(tail)-X(xj)),H-pad.t-pad.b);
+    ctx.save();ctx.setLineDash([4,3]);ctx.strokeStyle="#b23c4a";ctx.lineWidth=2;
+    ctx.beginPath();ctx.moveTo(X(xj),Y(r.h1));ctx.lineTo(X(xj),Y(r.h2));ctx.stroke();ctx.restore();
+    ctx.fillStyle="#b23c4a";ctx.font="600 11px sans-serif";ctx.textAlign="left";
+    ctx.fillText("h1="+fmt(r.h1,2)+" → h2="+fmt(r.h2,2)+"  Lj="+fmt(r.Lj,1)+"m",X(xj)+4,Y(r.h2)-8);
+  }
+  // 池末线
+  ctx.strokeStyle="#b06a1f";ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(X(bx1),pad.t);ctx.lineTo(X(bx1),H-pad.b);ctx.stroke();
+  ctx.fillStyle="#b06a1f";ctx.font="11px sans-serif";ctx.textAlign="left";ctx.fillText("池末",X(bx1)+4,pad.t+12);
+  // 坐标
+  ctx.strokeStyle="#cfd9e3";ctx.beginPath();ctx.moveTo(pad.l,pad.t);ctx.lineTo(pad.l,H-pad.b);ctx.lineTo(W-pad.r,H-pad.b);ctx.stroke();
+  ctx.fillStyle="#7a8795";ctx.font="10px sans-serif";ctx.textAlign="right";
+  for(let k=0;k<=4;k++){const v=hmax*k/4;ctx.fillText(v.toFixed(1),pad.l-5,Y(v)+3);}
+  ctx.textAlign="center";
+  for(let k=0;k<=4;k++){const v=xa+(xb-xa)*k/4;ctx.fillText(v.toFixed(0),X(v),H-pad.b+15);}
 }
 
 function render(r){
@@ -292,29 +414,45 @@ function render(r){
   }
   lastRes=r;
   kpis.innerHTML=[
-    ["水跃位置",fmt(r.xj,1)+" m"],["跃前 h1",fmt(r.h1,2)+" m"],
-    ["跃后 h2",fmt(r.h2,2)+" m"],["跃前 Fr1",fmt(r.Fr1,2)],
-    ["跃长 Lj",fmt(r.Lj,1)+" m"],["堰上 H0",fmt(r.H0,2)+" m"],
-    ["堰脚 h1",fmt(r.h_toe,2)+" m"],["σ",fmt(r.sigma,3)]
+    ["跃首",fmt(r.xj,1)+" m"],["跃尾",fmt(r.tail_x,1)+" m"],
+    ["跃长 Lj",fmt(r.Lj,1)+" m"],["跃前 Fr1",fmt(r.Fr1,2)],
+    ["跃前 h1",fmt(r.h1,2)+" m"],["跃后 h2",fmt(r.h2,2)+" m"],
+    ["池尾余量",fmt(r.margin_tail,2)+" m"],["所需池长",fmt(r.required_pool,1)+" m"]
   ].map(([k,v])=>'<div class="kpi"><b>'+k+'</b><span>'+v+'</span></div>').join("");
-  const inside=r.in_basin;
-  $("#verdict").className="verdict "+(inside?"ok":"warn");
-  $("#verdict").textContent=inside
-    ? "水跃在消力池内：x="+fmt(r.xj,1)+" m，池区 "+fmt(r.basin[0],0)+"–"+fmt(r.basin[1],0)+" m"
-    : "水跃不在消力池内：x="+fmt(r.xj,1)+" m，可调闸或修改池位";
-  $("#detail").textContent="h0="+fmt(r.h0,2)+" m，h_c="+fmt(r.hc,2)+" m；"+
-    "h_tail="+fmt(r.h_tail,3)+" m；状态 "+r.status+"。";
+  const vd=r.pool_verdict;
+  $("#verdict").className="verdict "+(vd==="inside"?"ok":(vd==="tail_out"?"warn":"bad"));
+  if(vd==="inside"){
+    $("#verdict").textContent="整个水跃在池内：跃首 "+fmt(r.xj,1)+"，跃尾 "+fmt(r.tail_x,1)+
+      "，池 "+fmt(r.basin[0],0)+"–"+fmt(r.basin[1],0)+" m";
+  }else if(vd==="tail_out"){
+    $("#verdict").textContent="跃尾出池 "+fmt(-r.margin_tail,2)+" m：跃尾 "+
+      fmt(r.tail_x,1)+" > 池末 "+fmt(r.basin[1],0)+"；需池长 ≥"+fmt(r.required_pool,1)+" m 或把跃首前移";
+  }else if(vd==="upstream"){
+    $("#verdict").textContent="水跃在池首上游：跃首 "+fmt(r.xj,1)+" < 池首 "+fmt(r.basin[0],0)+" m";
+  }else if(vd==="beyond"){
+    $("#verdict").textContent="水跃在池外：跃首 "+fmt(r.xj,1)+" > 池末 "+fmt(r.basin[1],0)+" m";
+  }else{
+    $("#verdict").textContent="水跃状态未知";
+  }
+  $("#detail").textContent="h0="+fmt(r.h0,2)+" m，h_c="+fmt(r.hc,2)+
+    " m，i_c="+fmt(r.ic,5)+"（"+r.slope_type+"）；L_w/H0="+fmt(r.lw_h0,2)+
+    (r.lw_h0 && r.lw_h0<2.5?"（偏短，接近实用堰）":"")+
+    "；h_s/H0="+fmt(r.hs_h0,2)+"；h_tail="+fmt(r.h_tail,3)+" m；池首余量 "+fmt(r.margin_head,2)+" m。";
   drawProfile(r);
+  drawZoom(r);
 }
 
 async function doForward(){
   const r=await post("/api/steady/jump",payload());
   render(r);
-  const pts=[];
+  const pts=[], curA=+$("#ga").value;
   for(let k=0;k<=36;k++){
     const a=0.05+(10-0.05)*k/36;
     const rr=await post("/api/steady/jump",Object.assign(payload(),{gate_a:a}));
-    if(rr.ok && rr.xj!=null) pts.push({a:a,x:rr.xj});
+    if(rr.ok && rr.xj!=null){
+      pts.push({a:a,x:rr.xj,tail:rr.tail_x,inside:rr.pool_verdict==="inside",
+                current:Math.abs(a-curA)<1e-9});
+    }
   }
   drawCurve(pts,+$("#xt").value,[+$("#bx0").value,+$("#bx1").value]);
 }
@@ -361,11 +499,23 @@ async function askAI(text){
     }
   }catch(e){ pending.remove(); addChat("a","请求失败："+e.message); }
 }
+$("#aiMax").addEventListener("click",()=>{
+  const c=$("#aiCard"); c.classList.toggle("max");
+  $("#aiMax").textContent=c.classList.contains("max")?"⤡ 还原":"⤢ 放大";
+});
+document.querySelectorAll("#caseChips button").forEach(b=>b.addEventListener("click",async()=>{
+  const k=b.dataset.case;
+  if(k==="small"){ $("#Q").value=25; }
+  if(k==="design"){ $("#Q").value=30; }
+  if(k==="large"){ $("#Q").value=36; }
+  if(k==="pool30"){ $("#bx0").value=500; $("#bx1").value=530; $("#xt").value=515; }
+  setMode("forward"); await doForward();
+}));
 $("#aiSend").addEventListener("click",()=>{
   const t=$("#aiInput").value.trim(); if(!t)return; $("#aiInput").value=""; askAI(t);
 });
 $("#aiInput").addEventListener("keydown",e=>{ if(e.key==="Enter"){e.preventDefault();$("#aiSend").click();} });
-document.querySelectorAll(".chips button").forEach(b=>b.addEventListener("click",()=>askAI(b.dataset.q)));
+document.querySelectorAll("#askChips button").forEach(b=>b.addEventListener("click",()=>askAI(b.dataset.q)));
 
 setMode("forward");
 doForward();

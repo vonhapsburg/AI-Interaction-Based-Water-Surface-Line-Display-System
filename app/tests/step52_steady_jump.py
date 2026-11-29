@@ -39,7 +39,12 @@ def main():
     check("水跃在堰脚下游 5–20 m", 505 <= r["xj"] <= 520, r["xj"])
     check("跃前 Fr≈2.4", 2.2 <= r["Fr1"] <= 2.7, r["Fr1"])
     check("跃后 h2≈2.25", abs(r["h2"] - 2.25) < 0.25, r["h2"])
-    check("消力池判定", r.get("in_basin") is True, r.get("in_basin"))
+    check("h0 有值", r.get("h0") and abs(r["h0"] - 2.25) < 0.05, r.get("h0"))
+    check("hc 有值", r.get("hc") and abs(r["hc"] - 1.366) < 0.05, r.get("hc"))
+    check("跃尾出池判定", r.get("pool_verdict") == "tail_out", r.get("pool_verdict"))
+    check("跃尾约 523.4", abs(r.get("tail_x", 0) - (r["xj"] + r["Lj"])) < 0.1, r.get("tail_x"))
+    check("池尾余量为负", r.get("margin_tail") < 0, r.get("margin_tail"))
+    check("所需池长", r.get("required_pool") and r["required_pool"] > 12, r.get("required_pool"))
 
     r = post("/api/steady/jump_inverse", dict(BASE_CASE, x_target=510))
     check("反算可算", r.get("ok"), r.get("error"))
@@ -63,6 +68,7 @@ def main():
                                   "params": BASE_CASE})
     check("AI 参谋可响应", r.get("ok") and (r.get("reply") or ""), r)
     check("AI 给出开度或解释", r.get("act") == "set_opening" or "水跃" in (r.get("reply") or ""), r.get("act"))
+    check("AI 不拿正算 sigma 推断", ("σ" not in (r.get("reply") or "")) and "安全余量" not in (r.get("reply") or ""), r.get("reply"))
     check("消能页有 AI 聊天", "AI 参谋" in html and "aiSend" in html)
     check("正反算表单分离", "openField" in html and "targetField" in html)
 

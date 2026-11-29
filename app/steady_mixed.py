@@ -155,7 +155,7 @@ def solve(Q, b=6.0, m=0.0, n=0.015, i0=0.001, L=3000.0,
           weir_s=2100.0, weir_z=0.0, weir_bw=None, weir_m=0.385,
           gate_x=None, gate_bw=6.0, gate_mu=0.62, gate_a=1.0,
           gate_sill=0.0, phi=0.94, basin_x0=None, basin_x1=None,
-          sigma_d=1.05):
+          sigma_d=1.05, weir_L=5.0):
     """正算：给定闸门开度，返回水跃位置与剖面。"""
     if weir_bw is None:
         weir_bw = b
@@ -234,9 +234,33 @@ def solve(Q, b=6.0, m=0.0, n=0.015, i0=0.001, L=3000.0,
         h1 = h2j = Fr1 = h_tail = sigma = Lj = 0.0
         jump_type = "—"
 
-    in_basin = False
+    # 跃尾判定：整个水跃区间，不是跃首点
+    tail_x = (xj + Lj) if xj is not None else None
+    margin_head = margin_tail = required_pool = None
+    pool_verdict = "unknown"
     if xj is not None and basin_x0 is not None and basin_x1 is not None:
-        in_basin = basin_x0 <= xj <= basin_x1
+        margin_head = xj - basin_x0
+        margin_tail = basin_x1 - tail_x
+        required_pool = Lj + 3.0
+        if xj < basin_x0:
+            pool_verdict = "upstream"
+        elif xj > basin_x1:
+            pool_verdict = "beyond"
+        elif tail_x <= basin_x1:
+            pool_verdict = "inside"
+        else:
+            pool_verdict = "tail_out"
+    in_basin = pool_verdict == "inside"
+
+    _hn = normal_depth(Q, b, m, n, i0)
+    _hc = _critical_depth(Q, b, m)
+    _Ac = _area(b, m, _hc)
+    _Pc = _perim(b, m, _hc)
+    _Rc = _Ac / max(_Pc, 1e-12)
+    _ic = n * n * Q * Q / (max(_Ac, 1e-9) ** 2 * max(_Rc, 1e-9) ** (4.0 / 3.0))
+    _slope = ("缓坡" if i0 < _ic else ("陡坡" if i0 > _ic else "临界坡"))
+    _lw_h0 = (weir_L / H0) if H0 > 0 else None
+    _hs_h0 = ((h_tail - z) / H0) if H0 > 0 else None
 
     return {
         "ok": xj is not None,
@@ -246,6 +270,11 @@ def solve(Q, b=6.0, m=0.0, n=0.015, i0=0.001, L=3000.0,
         "xj": xj, "h1": h1, "h2": h2j, "Fr1": Fr1,
         "h_tail": h_tail, "sigma": sigma, "Lj": Lj,
         "jump_type": jump_type, "in_basin": in_basin,
+        "tail_x": tail_x, "pool_verdict": pool_verdict,
+        "margin_head": margin_head, "margin_tail": margin_tail,
+        "required_pool": required_pool,
+        "h0": _hn, "hc": _hc, "ic": _ic, "slope_type": _slope,
+        "lw_h0": _lw_h0, "hs_h0": _hs_h0, "weir_L": weir_L,
         "gate_a": gate_a, "h_gate": h_gate,
         "basin": [basin_x0, basin_x1],
         "profile": {"x": x_s, "h": h_s, "x_tw": x_t, "h_tw": h_t},
@@ -256,7 +285,7 @@ def solve_inverse(Q, x_target, b=6.0, m=0.0, n=0.015, i0=0.001, L=3000.0,
                   weir_s=2100.0, weir_z=0.0, weir_bw=None, weir_m=0.385,
                   gate_bw=6.0, gate_mu=0.62, gate_sill=0.0, phi=0.94,
                   basin_x0=None, basin_x1=None, sigma_d=1.05,
-                  a_min=0.05, a_max=3.0):
+                  a_min=0.05, a_max=10.0, weir_L=5.0):
     """反算：让水跃落在 x_target 所需闸门开度（正算扫描 + 二分）。"""
     if weir_bw is None:
         weir_bw = b
@@ -266,10 +295,10 @@ def solve_inverse(Q, x_target, b=6.0, m=0.0, n=0.015, i0=0.001, L=3000.0,
     def fwd(a):
         return solve(Q, b, m, n, i0, L, weir_s, weir_z, weir_bw, weir_m,
                      L, gate_bw, gate_mu, a, gate_sill, phi,
-                     basin_x0, basin_x1, sigma_d)
+                     basin_x0, basin_x1, sigma_d, weir_L)
 
     # 先扫一遍，找有效区间与单调方向
-    grid = [a_min + (a_max - a_min) * k / 40.0 for k in range(41)]
+    grid = [a_min + (a_max - a_min) * k / 120.0 for k in range(121)]
     pts = []
     for a in grid:
         r = fwd(a)
