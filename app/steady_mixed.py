@@ -180,8 +180,10 @@ def solve(Q, b=6.0, m=0.0, n=0.015, i0=0.001, L=3000.0,
             break
     x_s, h_s = xs2, hs2
     # 闸前水深（自由孔流）；闸全开时最低只能到正常水深
-    h_gate = gate_sill + Q * Q / (2.0 * G * (gate_mu * gate_bw * max(gate_a, 1e-4)) ** 2)
+    h_gate_orifice = gate_sill + Q * Q / (2.0 * G * (gate_mu * gate_bw * max(gate_a, 1e-4)) ** 2)
     _hn = normal_depth(Q, b, m, n, i0)
+    gate_controlled = bool(_hn is None or h_gate_orifice > _hn + 1e-6)
+    h_gate = h_gate_orifice
     if _hn and h_gate < _hn:
         h_gate = _hn
     # 从闸向上游推缓流
@@ -276,6 +278,8 @@ def solve(Q, b=6.0, m=0.0, n=0.015, i0=0.001, L=3000.0,
         "h0": _hn, "hc": _hc, "ic": _ic, "slope_type": _slope,
         "lw_h0": _lw_h0, "hs_h0": _hs_h0, "weir_L": weir_L,
         "gate_a": gate_a, "h_gate": h_gate,
+        "h_gate_orifice": h_gate_orifice,
+        "gate_controlled": gate_controlled,
         "basin": [basin_x0, basin_x1],
         "profile": {"x": x_s, "h": h_s, "x_tw": x_t, "h_tw": h_t},
     }

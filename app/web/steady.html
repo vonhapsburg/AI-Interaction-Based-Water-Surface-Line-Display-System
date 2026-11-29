@@ -52,7 +52,11 @@
   .leftCol{display:flex;flex-direction:column;}
   #aiCard{order:1;resize:both;overflow:auto;min-height:250px;max-height:460px;}
   #formCard{order:2;}
-  #aiCard.max{position:fixed;left:16px;top:16px;right:16px;bottom:16px;z-index:9999;max-height:none;resize:none;box-shadow:0 20px 60px rgba(0,0,0,.35);}
+  #aiCard.max{position:fixed;left:50%;top:50%;width:min(920px,92vw);height:min(720px,88vh);
+    right:auto;bottom:auto;transform:translate(-50%,-50%);z-index:9999;max-height:none;resize:none;
+    box-shadow:0 20px 60px rgba(0,0,0,.35);}
+  #aiCard.max .body{height:calc(100% - 45px);display:flex;flex-direction:column;}
+  #aiCard.max .chatLog{height:auto;flex:1;}
   .maxBtn{margin-left:auto;background:#eef4fb;color:var(--blue);padding:3px 8px;font-size:12px;}
   @media(max-width:1000px){.wrap{grid-template-columns:1fr;}.result{grid-template-columns:repeat(2,1fr);}}
 </style>
@@ -145,7 +149,7 @@
       <div class="canvasBox"><canvas id="cProfile" height="340"></canvas></div>
       <div class="sliderRow">
         <span>开度 a</span>
-        <input id="aRange" type="range" min="0.80" max="1.50" step="0.005" value="1.20">
+        <input id="aRange" type="range" min="0.80" max="5.00" step="0.005" value="1.20">
         <b id="aVal" style="min-width:54px;color:#17324d;">1.20 m</b>
         <span id="liveMsg" style="font-size:11.5px;color:#8a5a12;"></span>
       </div>
@@ -286,14 +290,27 @@ function drawProfile(r){
   ctx.strokeStyle="#2e6da4"; ctx.lineWidth=2.6; ctx.stroke();
 
   if(r.xj!=null){
-    const xj=r.xj, bj=bed(xj);
-    ctx.save(); ctx.setLineDash([5,4]); ctx.strokeStyle="#b23c4a"; ctx.lineWidth=2;
-    ctx.beginPath(); ctx.moveTo(X(xj),Y(bj+r.h1)); ctx.lineTo(X(xj),Y(bj+r.h2)); ctx.stroke(); ctx.restore();
-    ctx.fillStyle="#b23c4a"; ctx.beginPath(); ctx.arc(X(xj),Y(bj+r.h2),4,0,2*Math.PI); ctx.fill();
-    ctx.font="600 11.5px sans-serif"; ctx.textAlign="left";
-    ctx.fillText("水跃 x="+fmt(xj,1)+" m",X(xj)+6,Y(bj+r.h2)-8);
-    ctx.fillStyle="#7a4b1f"; ctx.font="11px sans-serif";
-    ctx.fillText("h₁="+fmt(r.h1,2)+" → h₂="+fmt(r.h2,2),X(xj)+6,Y(bj+r.h2)+14);
+    const xj=r.xj, tail=r.tail_x||xj+(r.Lj||0), bj=bed(xj);
+    // 跃区
+    ctx.fillStyle="rgba(178,60,74,.14)";
+    ctx.fillRect(X(xj),pad.t,Math.max(2,X(tail)-X(xj)),H-pad.t-pad.b);
+    // 跃后水面 S 曲线
+    ctx.beginPath();
+    ctx.moveTo(X(xj),Y(bj+r.h1));
+    const xm=(X(xj)+X(tail))/2;
+    ctx.bezierCurveTo(xm,Y(bj+r.h1),xm,Y(bj+r.h2),X(tail),Y(bj+r.h2));
+    ctx.strokeStyle="#b23c4a";ctx.lineWidth=2.2;ctx.stroke();
+    // 跃首 roller 锯齿
+    ctx.save();ctx.setLineDash([]);ctx.strokeStyle="#b23c4a";ctx.lineWidth=1.6;
+    const n=5, dy=(Y(bj+r.h1)-Y(bj+r.h2))/n;
+    ctx.beginPath();
+    for(let k=0;k<=n;k++){const yy=Y(bj+r.h2)+k*dy;const xx=X(xj)+(k%2?5:-5);k?ctx.lineTo(xx,yy):ctx.moveTo(xx,yy);}
+    ctx.stroke();ctx.restore();
+    ctx.fillStyle="#b23c4a";ctx.beginPath();ctx.arc(X(tail),Y(bj+r.h2),3.5,0,2*Math.PI);ctx.fill();
+    ctx.font="600 11.5px sans-serif";ctx.textAlign="left";
+    ctx.fillText("水跃 x="+fmt(xj,1)+" → "+fmt(tail,1)+" m",X(xj)+7,Y(bj+r.h2)-8);
+    ctx.fillStyle="#7a4b1f";ctx.font="11px sans-serif";
+    ctx.fillText("h₁="+fmt(r.h1,2)+" → h₂="+fmt(r.h2,2)+"，Lj="+fmt(r.Lj,1)+" m",X(xj)+7,Y(bj+r.h2)+14);
   }
   ctx.fillStyle="#b23c4a"; ctx.beginPath(); ctx.arc(X(wx),Y(bed(wx)+wz+r.hc),3.5,0,2*Math.PI); ctx.fill();
   ctx.fillStyle="#b23c4a"; ctx.font="11px sans-serif"; ctx.textAlign="left";
@@ -452,8 +469,15 @@ function drawZoom(r){
     ctx.beginPath();
     for(let k=0;k<=6;k++){const yy=Y(r.h1)+k*rr;const xx=X(xj)+(k%2?7:-7);k?ctx.lineTo(xx,yy):ctx.moveTo(xx,yy);}
     ctx.stroke();ctx.restore();
+    // 跃后水面 S 形上升
+    ctx.save();ctx.setLineDash([5,3]);ctx.strokeStyle="#8f2f3f";ctx.lineWidth=1.8;
+    ctx.beginPath();ctx.moveTo(X(xj),Y(r.h1));
+    const xmid=(X(xj)+X(tail))/2;
+    ctx.bezierCurveTo(xmid,Y(r.h1),xmid,Y(r.h2),X(tail),Y(r.h2));ctx.stroke();ctx.restore();
     ctx.fillStyle="#b23c4a";ctx.font="600 11px sans-serif";ctx.textAlign="left";
     ctx.fillText("h1="+fmt(r.h1,2)+" → h2="+fmt(r.h2,2)+"  Lj="+fmt(r.Lj,1)+" m",X(xj)+12,Y(r.h2)-8);
+    ctx.fillStyle="#8f2f3f";ctx.font="10px sans-serif";ctx.textAlign="center";
+    ctx.fillText("跃长示意",(X(xj)+X(tail))/2,Y(r.h1)-8);
   }
   // 池末线
   ctx.strokeStyle="#b06a1f";ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(X(bx1),pad.t);ctx.lineTo(X(bx1),H-pad.b);ctx.stroke();
@@ -487,7 +511,7 @@ function render(r){
   lastRes=r;
   const _av=+$("#ga").value;
   if(isFinite(_av)){
-    $("#aRange").value=Math.max(0.80,Math.min(1.50,_av));
+    $("#aRange").value=Math.max(0.80,Math.min(5.00,_av));
     $("#aVal").textContent=_av.toFixed(3)+" m";
   }
   kpis.innerHTML=[
@@ -514,7 +538,8 @@ function render(r){
   $("#detail").textContent="h0="+fmt(r.h0,2)+" m，h_c="+fmt(r.hc,2)+
     " m，i_c="+fmt(r.ic,5)+"（"+r.slope_type+"）；L_w/H0="+fmt(r.lw_h0,2)+
     (r.lw_h0 && r.lw_h0<2.5?"（偏短，接近实用堰）":"")+
-    "；h_s/H0="+fmt(r.hs_h0,2)+"；h_tail="+fmt(r.h_tail,3)+" m；池首余量 "+fmt(r.margin_head,2)+" m。";
+    "；h_s/H0="+fmt(r.hs_h0,2)+"；h_tail="+fmt(r.h_tail,3)+" m；池首余量 "+fmt(r.margin_head,2)+" m。"+
+    (r.gate_controlled===false ? " 闸门开度已高于水面，闸门不再控制尾水。" : "");
   drawProfile(r);
   drawZoom(r);
 }
@@ -561,9 +586,11 @@ let sliderTimer=null;
 async function quickForward(){
   const r=await post("/api/steady/jump",payload());
   render(r);
-  $("#liveMsg").textContent = r.ok
-    ? "a="+fmt(+$("#ga").value,3)+" m：跃首 "+fmt(r.xj,1)+"，跃尾 "+fmt(r.tail_x,1)+" m"
-    : "无稳定水跃：请调整开度";
+  $("#liveMsg").textContent = !r.ok
+    ? "无稳定水跃：请调整开度"
+    : (r.gate_controlled === false
+       ? "a="+fmt(+$("#ga").value,3)+" m：闸门开度已高于水面，尾水由正常水深控制，跃位不再随开度变化"
+       : "a="+fmt(+$("#ga").value,3)+" m：跃首 "+fmt(r.xj,1)+"，跃尾 "+fmt(r.tail_x,1)+" m");
 }
 $("#aRange").addEventListener("input",e=>{
   const v=+e.target.value;
@@ -575,7 +602,7 @@ $("#aRange").addEventListener("input",e=>{
 });
 $("#ga").addEventListener("input",e=>{
   const v=+e.target.value; if(!isFinite(v))return;
-  $("#aRange").value=Math.max(0.80,Math.min(1.50,v));
+  $("#aRange").value=Math.max(0.80,Math.min(5.00,v));
   $("#aVal").textContent=v.toFixed(3)+" m";
 });
 $("#mFwd").addEventListener("click",()=>setMode("forward"));
