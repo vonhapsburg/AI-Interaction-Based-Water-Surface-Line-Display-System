@@ -6,7 +6,7 @@
 <title>基于AI交互的水面线展示系统</title>
 <style>
   :root{
-    --ink:#16202b; --muted:#5b6b7b; --faint:#8b98a6;
+    --ink:#16202b; --muted:#4b5563; --faint:#667085;
     --line:#dfe4ea; --line2:#eef1f5;
     --bg:#f5f7f9; --card:#ffffff;
     --accent:#1f4e79; --accent2:#2e6da4;
@@ -148,7 +148,7 @@
   .grid2{display:grid;grid-template-columns:1fr 1fr;gap:9px;}
   .grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:9px;}
   .field{display:flex;flex-direction:column;gap:3px;min-width:0;}
-  .field label{font-size:11.5px;color:var(--faint);letter-spacing:.03em;}
+  .field label{font-size:12px;color:var(--faint);letter-spacing:.02em;}
   .field input,.field select{
     border:1px solid var(--line);border-radius:6px;padding:6px 9px;font-size:13px;
     font-family:inherit;outline:none;background:#fff;color:var(--ink);width:100%;
@@ -215,7 +215,7 @@
   table.reachsum td.mild{color:var(--sub);font-weight:600;}
   table.reachsum td.steep{color:var(--sup);font-weight:600;}
   table.reachsum td.other{color:var(--faint);}
-  .hint{font-size:11.5px;color:var(--faint);margin-top:6px;line-height:1.5;}
+  .hint{font-size:12px;color:var(--faint);margin-top:6px;line-height:1.6;}
   .hint.warn{color:var(--warn);}
   .hint.err{color:var(--err);}
   .hint.ok{color:var(--ok);}
@@ -261,7 +261,7 @@
   .fx{background:#f8fbfe;border:1px solid var(--line2);border-radius:8px;padding:9px 11px;}
   .fx b{display:block;font-size:12px;margin-bottom:4px;color:var(--text);}
   .fx code{display:block;background:#eef5fb;border-radius:5px;padding:5px 6px;color:#1f4e79;font-size:12px;line-height:1.7;white-space:nowrap;overflow:auto;}
-  .fx small{display:block;color:var(--faint);font-size:11px;margin-top:4px;line-height:1.5;}
+  .fx small{display:block;color:var(--faint);font-size:12px;margin-top:5px;line-height:1.55;}
   @media(max-width:1100px){.formulaGrid{grid-template-columns:1fr;}}
   details.mech{margin-top:12px;border-top:1px solid var(--line2);padding-top:10px;}
   details.mech summary{
@@ -821,7 +821,7 @@ function drawProfile(){
     ctx.fillStyle="#8b98a6"; ctx.font="13px sans-serif"; ctx.textAlign="center";
     ctx.fillText("点击「计算」或说一句话开始", w/2, h/2); return;
   }
-  const pad = {l:62,r:18,t:16,b:36};
+  const pad = {l:62,r:18,t:16,b:52};
   const rs = R.reaches;
   const fullX0 = rs[0].x_start, fullXL = rs[rs.length-1].x_end;
   /* 视窗：null 表示整条渠；放大后只画 {x0,x1} 区间 */
@@ -852,7 +852,7 @@ function drawProfile(){
   /* 放大后把绘制限制在绘图区内，避免曲线溢出到坐标轴外 */
   ctx.save();
   ctx.beginPath();
-  ctx.rect(pad.l, pad.t-2, w-pad.l-pad.r, h-pad.t-pad.b+4);
+  ctx.rect(0, 0, w, h);
   ctx.clip();
 
   /* 网格 */
@@ -871,7 +871,7 @@ function drawProfile(){
   });
   ctx.fillStyle="#5b6b7b"; ctx.font="12px -apple-system,Segoe UI,sans-serif";
   ctx.textAlign="center"; ctx.textBaseline="alphabetic";
-  ctx.fillText("里程 x (m)", (pad.l+w-pad.r)/2, h-14);
+  ctx.fillText("里程 x (m)", (pad.l+w-pad.r)/2, h-12);
   ctx.save(); ctx.translate(14,(pad.t+h-pad.b)/2); ctx.rotate(-Math.PI/2);
   ctx.fillText("高程 z (m)",0,0); ctx.restore();
 
@@ -1106,7 +1106,7 @@ function drawProfile(){
   const hScale=(w-pad.l-pad.r)/Math.max(xL-x0,1);
   ctx.fillStyle="#a9b4bf"; ctx.font="11px -apple-system,Segoe UI,sans-serif";
   ctx.textAlign="right"; ctx.textBaseline="bottom";
-  ctx.fillText("竖向放大 "+(vScale/hScale).toFixed(0)+" 倍", w-pad.r, h-pad.b-4);
+  ctx.fillText("纵向比例 1:"+(vScale/hScale).toFixed(0)+"（示意）", w-pad.r, h-pad.b-4);
 
   cv._geo = {X, Y, x0, xL, pad, w, h};
 }
@@ -1248,8 +1248,8 @@ async function drawSection(){
 function renderResult(){
   const R = state.result;
   if(!R){ return; }
-  $("#statusTag").textContent = (R.status==="ok"?"计算完成":"无解") +
-    " · "+R.segments.length+" 段曲线 / "+R.transitions.length+" 个衔接事件";
+  $("#statusTag").textContent = (R.status==="ok"?"已计算":"无解") +
+    " · "+R.segments.length+" 段水面线 / "+R.transitions.length+" 处衔接";
 
   /* 型序徽章 */
   const seq = (R.facts && R.facts.type_sequence) || [];
@@ -1334,9 +1334,17 @@ function renderLegal(L){
   box.style.display="block";
   box.style.borderLeftColor = kind==="ok"?"#2f7d54":kind==="warn"?"#e0b877":"#b23c4a";
   box.style.background = kind==="ok"?"#f1f8f2":kind==="warn"?"#fdf6ec":"#fdf0f0";
-  let h = '<b style="color:#16202b">'+L.code+' · '+(L.label||"")+'</b>';
-  if(L.reasons && L.reasons.length) h += '<ul>'+L.reasons.map(r=>"<li>"+r+"</li>").join("")+'</ul>';
-  if(L.hints && L.hints.length) h += '<div style="color:#5b6b7b;margin-top:3px">'+L.hints.join("<br>")+'</div>';
+  const CODE_CN={A:"可以计算",B:"可以计算",C:"可以计算",D:"可以计算",E:"需要留意",F:"无法计算",G:"无法计算",H:"需要留意",I:"无法计算"};
+  const human=t=>String(t)
+    .replace(/free_outfall/g,"自由跌水")
+    .replace(/given_h/g,"给定水深")
+    .replace(/given_zw/g,"给定水位")
+    .replace(/normal_depth/g,"正常水深")
+    .replace(/H6/g,"渠末为陡坡，自由跌水不构成控制")
+    .replace(/H7/g,"渠末条件无法形成控制");
+  let h = '<b style="color:#16202b">'+(CODE_CN[L.code]||"可以计算")+' · '+human(L.label||"")+'</b>';
+  if(L.reasons && L.reasons.length) h += '<ul>'+L.reasons.map(r=>"<li>"+human(r)+"</li>").join("")+'</ul>';
+  if(L.hints && L.hints.length) h += '<div style="color:#5b6b7b;margin-top:3px">'+L.hints.map(human).join("<br>")+'</div>';
   box.innerHTML = h;
 }
 
