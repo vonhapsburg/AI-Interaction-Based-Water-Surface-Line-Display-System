@@ -412,7 +412,8 @@ function drawCurve(pts,target,basin){
   if(feas.length){
     const amin=Math.min(...feas.map(p=>p.a)), amax2=Math.max(...feas.map(p=>p.a));
     ctx.fillStyle="rgba(47,125,84,.16)";
-    ctx.fillRect(X(xmin),Y(amax2),W-pad.l-pad.r,Math.max(2,Y(amin)-Y(amax2)));
+    const fx0=Math.min(...feas.map(p=>p.x)), fx1=Math.max(...feas.map(p=>p.x));
+    ctx.fillRect(X(fx0),Y(amax2),Math.max(2,X(fx1)-X(fx0)),Math.max(2,Y(amin)-Y(amax2)));
     ctx.fillStyle="#2f7d54"; ctx.font="600 11.5px sans-serif"; ctx.textAlign="left";
     ctx.fillText("可控开度窗口 "+( (amax2-amin)*100 ).toFixed(1)+" cm",pad.l+6,pad.t+13);
   }
@@ -559,6 +560,9 @@ function render(r){
     $("#verdict").textContent="不可行："+(r.error||"没有找到稳定水跃");
     $("#detail").textContent="当前开度下没有形成稳定水跃；请拖动滑块或让 AI 推荐开度。";
     drawNoJump(r);
+    const cvC=$("#cCurve"), cvZ=$("#cZoom");
+    if(cvC){const x=cvC.getContext("2d");x.clearRect(0,0,cvC.width,cvC.height);}
+    if(cvZ){const x=cvZ.getContext("2d");x.clearRect(0,0,cvZ.width,cvZ.height);}
     return;
   }
   lastRes=r;
@@ -632,7 +636,7 @@ async function doInverse(){
     return;
   }
   $("#ga").value=(+r.a).toFixed(3);
-  $("#aRange").value=Math.max(0.05,Math.min(3,+r.a));
+  $("#aRange").value=aToSlider(+r.a);
   $("#aVal").textContent=(+r.a).toFixed(3)+" m";
   $("#verdict").className="verdict ok";
   $("#verdict").textContent="目标跃首 "+fmt(r.x_target,1)+" m：所需开度 a="+fmt(r.a,3)+

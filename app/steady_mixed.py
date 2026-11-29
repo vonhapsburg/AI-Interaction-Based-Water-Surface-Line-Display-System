@@ -118,17 +118,55 @@ def normal_depth(Q, b, m, n, i0):
     return 0.5 * (lo + hi)
 
 
+def _validate(Q, b, m, n, i0, L, weir_s, weir_z, weir_bw, weir_m,
+              gate_bw, gate_mu, gate_a, gate_sill, phi, basin_x0, basin_x1,
+              sigma_d=1.05, weir_L=5.0):
+    """统一输入校验；非法时给出中文原因（服务端映射为 400）。"""
+    try:
+        Q = float(Q); b = float(b); m = float(m); n = float(n)
+        i0 = float(i0); L = float(L); weir_s = float(weir_s)
+        weir_z = float(weir_z); weir_bw = float(weir_bw); weir_m = float(weir_m)
+        gate_bw = float(gate_bw); gate_mu = float(gate_mu)
+        gate_a = float(gate_a); gate_sill = float(gate_sill); phi = float(phi)
+        sigma_d = float(sigma_d); weir_L = float(weir_L)
+    except (TypeError, ValueError):
+        raise ValueError("参数必须是数值，请检查流量、尺寸、坡度等输入")
+    if Q <= 0: raise ValueError("流量 Q 必须大于 0")
+    if b <= 0: raise ValueError("底宽 b 必须大于 0")
+    if m < 0: raise ValueError("边坡 m 不能为负")
+    if n <= 0: raise ValueError("糙率 n 必须大于 0")
+    if i0 <= 0: raise ValueError("底坡 i0 必须大于 0（本模块不支持平坡/负坡）")
+    if L <= 0: raise ValueError("渠长 L 必须大于 0")
+    if not (0 < weir_s < L): raise ValueError("堰位必须在 0 与渠长之间")
+    if weir_z < 0: raise ValueError("堰顶高程不能为负")
+    if weir_bw <= 0: raise ValueError("堰宽必须大于 0")
+    if not (0 < weir_m <= 1.0): raise ValueError("堰流系数 m 应在 0–1 之间")
+    if gate_bw <= 0: raise ValueError("闸宽必须大于 0")
+    if not (0 < gate_mu <= 1.0): raise ValueError("闸流量系数 μ 应在 0–1 之间")
+    if gate_a < 0: raise ValueError("闸门开度不能为负")
+    if gate_sill < 0: raise ValueError("闸底槛不能为负")
+    if not (0 < phi <= 1.0): raise ValueError("堰面流速系数 φ 应在 0–1 之间")
+    if sigma_d <= 0: raise ValueError("设计淹没系数必须大于 0")
+    if weir_L <= 0: raise ValueError("堰顶长度 L_w 必须大于 0")
+    if (basin_x0 is None) != (basin_x1 is None):
+        raise ValueError("消力池起点与终点必须同时给出")
+    if basin_x0 is not None:
+        basin_x0 = float(basin_x0); basin_x1 = float(basin_x1)
+        if not (0 <= basin_x0 < basin_x1 <= L):
+            raise ValueError("消力池区间必须满足 0 ≤ 起点 < 终点 ≤ 渠长")
+
+
 def _weir_head(Q, b_w, mcoef):
     return (Q / max(mcoef * b_w * math.sqrt(2.0 * G), 1e-12)) ** (2.0 / 3.0)
 
 
-def _toe_depth(Q, b, z, H0, phi):
-    q = Q / max(b, 1e-9)
+def _toe_depth(Q, b, m, z, H0, phi):
     target = z + H0
-    hc = _critical_depth(Q, b, 0.0)
+    hc = _critical_depth(Q, b, m)
 
     def f(h):
-        return h + q * q / (2.0 * G * max(h, 1e-9) ** 2 * max(phi, 1e-6) ** 2) - target
+        A = _area(b, m, h)
+        return h + Q * Q / (2.0 * G * max(A, 1e-9) ** 2 * max(phi, 1e-6) ** 2) - target
 
     lo, hi = 1e-3, hc
     # f(lo) > 0, f(hc) 可能 <0；在 [小, 临界] 内取小根
@@ -146,7 +184,7 @@ def _toe_depth(Q, b, z, H0, phi):
             lo = mid
             flo = fm
     h1 = 0.5 * (lo + hi)
-    A, T, _ = _props(b, 0.0, h1)
+    A, T, _ = _props(b, m, h1)
     Fr1 = Q / (A * math.sqrt(G * A / max(T, 1e-9)))
     return h1, Fr1
 
@@ -157,6 +195,10 @@ def solve(Q, b=6.0, m=0.0, n=0.015, i0=0.001, L=3000.0,
           gate_sill=0.0, phi=0.94, basin_x0=None, basin_x1=None,
           sigma_d=1.05, weir_L=5.0):
     """正算：给定闸门开度，返回水跃位置与剖面。"""
+    _validate(Q, b, m, n, i0, L, weir_s, weir_z,
+              b if weir_bw is None else weir_bw, weir_m,
+              gate_bw, gate_mu, gate_a, gate_sill, phi,
+              basin_x0, basin_x1, sigma_d, weir_L)
     if weir_bw is None:
         weir_bw = b
     if gate_x is None:
@@ -167,7 +209,7 @@ def solve(Q, b=6.0, m=0.0, n=0.015, i0=0.001, L=3000.0,
     hu = z + H0
     # 堰上游回水：以堰前水深为上边界，向上游积分 M1/M2
     x_up, h_up = _march(Q, b, m, n, i0, weir_s, hu, 0.0, nx=240)
-    h1_toe, Fr_toe = _toe_depth(Q, b, z, H0, phi)
+    h1_toe, Fr_toe = _toe_depth(Q, b, m, z, H0, phi)
 
     # 堰脚到闸的急流段；到临界断面即停，不能越到缓流
     x_s, h_s = _march(Q, b, m, n, i0, weir_s + 1e-6, h1_toe, gate_x)
@@ -298,10 +340,20 @@ def solve_inverse(Q, x_target, b=6.0, m=0.0, n=0.015, i0=0.001, L=3000.0,
                   basin_x0=None, basin_x1=None, sigma_d=1.05,
                   a_min=0.05, a_max=10.0, weir_L=5.0):
     """反算：让水跃落在 x_target 所需闸门开度（正算扫描 + 二分）。"""
+    _validate(Q, b, m, n, i0, L, weir_s, weir_z,
+              b if weir_bw is None else weir_bw, weir_m,
+              gate_bw, gate_mu, 1.0, gate_sill, phi,
+              basin_x0, basin_x1, sigma_d, weir_L)
+    try:
+        x_target = float(x_target)
+    except (TypeError, ValueError):
+        raise ValueError("目标跃首要给数值")
+    if not (weir_s < x_target <= L):
+        raise ValueError("目标跃首必须在堰下游到渠末之间")
+    if a_min <= 0 or a_max <= a_min:
+        raise ValueError("开度搜索区间必须满足 0 < a_min < a_max")
     if weir_bw is None:
         weir_bw = b
-    if x_target <= weir_s:
-        return {"ok": False, "error": "目标位置必须在堰下游"}
 
     def fwd(a):
         return solve(Q, b, m, n, i0, L, weir_s, weir_z, weir_bw, weir_m,

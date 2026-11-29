@@ -109,6 +109,18 @@ def run(L=10000.0, b=5.0, m=0.0, n=0.015, i0=0.001,
     if i0 <= 0:
         raise ValueError("底坡 i0 必须大于 0；本模块不支持平坡/负坡，请改用恒定流模块或调整坡度")
     L = float(L)
+    if L <= 0:
+        raise ValueError("渠长 L 必须大于 0")
+    if float(b) <= 0:
+        raise ValueError("底宽 b 必须大于 0")
+    if float(n) <= 0:
+        raise ValueError("糙率 n 必须大于 0")
+    if float(Q0) <= 0:
+        raise ValueError("初始流量 Q0 必须大于 0")
+    if float(t_end) <= 0:
+        raise ValueError("模拟总时长必须大于 0")
+    if h_dn is not None and float(h_dn) <= 0:
+        raise ValueError("下游水位必须大于 0 m；若想取正常水深请填 auto")
     Q0 = float(max(Q0, 1e-3))
     Qpeak = float(max(Qpeak, Q0))
     t_peak = float(max(t_peak, 60.0))
@@ -295,7 +307,6 @@ def run(L=10000.0, b=5.0, m=0.0, n=0.015, i0=0.001,
             continue
         _down_gate = any((g.get("type") == "gate" and g["x"] > _st["x"])
                          for g in structs)
-        _st["_passive"] = bool(h_dn > (_st["z_s"] + 2.0))
         _h0 = _steady_weir_h(Q0, b, m, n, i0, L, Nx, _st["seg"],
                              _st["z_s"], _st["b_w"], _st["m"], h_dn, h_n0)
         h[:] = _h0
@@ -374,16 +385,20 @@ def run(L=10000.0, b=5.0, m=0.0, n=0.015, i0=0.001,
             if _st.get("type") != "weir":
                 continue
             _h1 = max(float(h[_st["seg"]]) - _st["z_s"], 0.0)
-            _h2 = max(float(h_dn) - _st["z_s"],
-                      float(h[_st["seg"] + 1]) - _st["z_s"], 0.0)
+            # 用堰后当地水深；h_dn 是出口断面，不能直接拿来判堰的淹没
+            _h2 = max(float(h[_st["seg"] + 1]) - _st["z_s"], 0.0)
             if _h1 <= 1e-6:
                 _st["_reg"], _st["_sig"] = "dry", 0.0
             else:
                 _r = _h2 / _h1
                 if _r < 0.80:
                     _st["_reg"], _st["_sig"] = "free", 1.0
+                    _st["_passive"] = False
                 else:
                     _st["_reg"], _st["_sig"] = "submerged", _sigma_weir(_r)
+                    # 只有“深淹没 + 高尾水”才降级；自由堰/浅淹没仍施加堰流关系
+                    _st["_passive"] = bool(_r > 0.95 and
+                                           h_dn > (_st["z_s"] + 2.0))
         h_old, Q_old = h.copy(), Q.copy()
         hLo, hRo = h_old[:-1], h_old[1:]
         qLo, qRo = Q_old[:-1], Q_old[1:]
@@ -578,6 +593,8 @@ def run(L=10000.0, b=5.0, m=0.0, n=0.015, i0=0.001,
             "gate_on": bool(gate_on),
             "gate_count": sum(1 for st in structs if st.get("type") == "gate"),
             "weir_count": sum(1 for st in structs if st.get("type") == "weir"),
+            "weir_passive_count": sum(1 for st in structs
+                                      if st.get("type") == "weir" and st.get("_passive")),
             "gate_x": (round(structs[0]["x"], 2) if gate_on else None),
             "gate_Q_final": round(qg_final, 4),
         },

@@ -29,7 +29,7 @@ from agent.merge import merge, turn, missing_of   # noqa: E402
 from agent import llm, adapter, legality, chat as chatmod, generator   # noqa: E402
 import gvf_core                                   # noqa: E402
 
-BUILD_ID = "2026-11-28-gate50"
+BUILD_ID = "2026-11-28-gate51"
 STATE = {"slots": {}, "texts": [], "raws": [], "chat": []}
 CACHE = {"params": None, "result": None}
 LOCK = threading.Lock()
@@ -350,8 +350,9 @@ def _ctx():
 
 
 def _raw():
-    """用户原句累计文本：给合法性判定用（它要认中文数字/口语特征）。"""
-    return "\n".join(STATE["raws"])
+    """只取最近一句原句，避免多轮 500 字文本污染合法性判定。"""
+    raws = STATE.get("raws") or []
+    return raws[-1][:500] if raws else ""
 
 
 def _evaluate(ctx_text, slots, raw_text=None):
@@ -606,10 +607,23 @@ class Handler(SimpleHTTPRequestHandler):
                 n = num("n", 0.015); i0 = num("i0", 0.001)
                 Q0 = num("Q0", 10.0); Qpeak = num("Qpeak", 30.0)
                 tp = num("t_peak", 3600.0); tb = num("t_base", 7200.0)
-                te = num("t_end", 43200.0) or None
+                te = num("t_end", 43200.0)
                 Nx = int(num("Nx", 121))
                 h_dn_body = body.get("h_dn")
                 h_dn = None if h_dn_body in (None, "", "auto") else float(h_dn_body)
+                if L <= 0:
+                    return self._json({"ok": False, "error": "渠长 L 必须大于 0"}, 400)
+                if b <= 0:
+                    return self._json({"ok": False, "error": "底宽 b 必须大于 0"}, 400)
+                if n <= 0:
+                    return self._json({"ok": False, "error": "糙率 n 必须大于 0"}, 400)
+                if Q0 <= 0:
+                    return self._json({"ok": False, "error": "初始流量 Q0 必须大于 0"}, 400)
+                if te is None or te <= 0:
+                    return self._json({"ok": False, "error": "模拟总时长必须大于 0"}, 400)
+                if h_dn is not None and h_dn <= 0:
+                    return self._json({"ok": False,
+                                       "error": "下游水位必须大于 0 m；取正常水深请填 auto"}, 400)
                 model = (body.get("model") or "diffusion").lower()
                 precise = bool(body.get("precision"))
                 gate = body.get("gate") or None
@@ -692,6 +706,8 @@ class Handler(SimpleHTTPRequestHandler):
                     res.setdefault("diagnostics", {})["fr_warning"] = (
                         "Fr 检查失败：%s: %s" % (type(_e).__name__, _e))
                 return self._json({"ok": True, "result": res})
+            except ValueError as e:
+                return self._json({"ok": False, "error": str(e)}, 400)
             except Exception as e:
                 return self._json({"ok": False,
                                    "error": "%s: %s" % (type(e).__name__, e)}, 500)
@@ -936,7 +952,8 @@ class Handler(SimpleHTTPRequestHandler):
                 inverse = bool(_re.search(
                     r"反算|调到|池中|池内|落在|需要.*开度|开度.*多少", text))
                 _a = _re.search(r"开度[^0-9]{0,6}(\d+(?:\.\d+)?)", text)
-                if _a and not _re.search(r"调到|池中|池内|反算", text):
+                # “开度调到 1.1”是正算，不是反算池位
+                if _a and not _re.search(r"跃首|跃尾|水跃|跃位|池中|池内", text):
                     inverse = False
                     params["gate_a"] = float(_a.group(1))
 
@@ -944,6 +961,9 @@ class Handler(SimpleHTTPRequestHandler):
                          "basin": [bx0, bx1]}
                 act, a_val, res = None, None, None
                 if inverse:
+                    if target is None:
+                        return self._json({"ok": False,
+                                           "error": "请给出目标跃首位置，例如“调到 160 m”"}, 400)
                     # “把跃尾调回池内”：目标不是池中心，而是池尾减跃长
                     if ("跃尾" in text and bx1 is not None):
                         try:
@@ -1020,7 +1040,7 @@ class Handler(SimpleHTTPRequestHandler):
                                     "在消力池内" if res.get("in_basin") else "不在消力池内"))
                     else:
                         reply = "当前工况没有找到稳定水跃。"
-                if res:
+                if res and res.get("ok"):
                     reply = (reply.rstrip() + "\n（系统核算：跃首 %.1f m，跃尾 %.1f m，"
                              "池尾余量 %.2f m。）"
                              % (res.get("xj") or 0, res.get("tail_x") or 0,
@@ -1036,8 +1056,18 @@ class Handler(SimpleHTTPRequestHandler):
         if path == "/api/steady/jump":
             try:
                 from steady_mixed import solve as _solve_jump
+                _allowed = {"Q", "b", "m", "n", "i0", "L", "weir_s", "weir_z",
+                            "weir_bw", "weir_m", "gate_x", "gate_bw", "gate_mu",
+                            "gate_a", "gate_sill", "phi", "basin_x0", "basin_x1",
+                            "sigma_d", "weir_L"}
+                _unknown = set(body) - _allowed - {"model"}
+                if _unknown:
+                    return self._json({"ok": False, "error": "不能识别的参数：" +
+                                       "、".join(sorted(_unknown))}, 400)
                 r = _solve_jump(**{k: v for k, v in body.items() if k != "model"})
                 return self._json(r)
+            except ValueError as e:
+                return self._json({"ok": False, "error": str(e)}, 400)
             except Exception as e:
                 return self._json({"ok": False, "error": "%s: %s"
                                    % (type(e).__name__, e)}, 500)
@@ -1048,6 +1078,8 @@ class Handler(SimpleHTTPRequestHandler):
                 _kw = {k: v for k, v in body.items() if k not in ("model", "gate_a")}
                 r = _solve_inv(**_kw)
                 return self._json(r)
+            except ValueError as e:
+                return self._json({"ok": False, "error": str(e)}, 400)
             except Exception as e:
                 return self._json({"ok": False, "error": "%s: %s"
                                    % (type(e).__name__, e)}, 500)

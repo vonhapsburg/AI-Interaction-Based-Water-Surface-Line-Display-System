@@ -37,6 +37,15 @@ def _base_defaults(base):
     return b
 
 
+def _hours_to_seconds(v, default_h):
+    """前端 currentGate 用小时；小于 24 视为小时，否则按秒。"""
+    try:
+        x = float(v)
+    except (TypeError, ValueError):
+        x = float(default_h)
+    return x * 3600.0 if x < 24.0 else x
+
+
 def _gate_for(base, a_end):
     g = dict(base.get("gate") or {})
     L = _num(base.get("L"), 2000.0)
@@ -47,8 +56,8 @@ def _gate_for(base, a_end):
     return {"s": _num(_s, 0.5 * L), "b_g": _num(g.get("b_g"), b),
             "z_s": _num(g.get("z_s"), 0.0), "mu": _num(g.get("mu"), 0.62),
             "a0": _num(g.get("a0"), 1.0), "a_end": float(a_end),
-            "t_close": _num(g.get("t_close"), 0.8 * 3600.0),
-            "t_ramp": _num(g.get("t_ramp"), 0.5 * 3600.0)}
+            "t_close": _hours_to_seconds(g.get("t_close"), 0.8),
+            "t_ramp": _hours_to_seconds(g.get("t_ramp"), 0.5)}
 
 
 def _solve(base, gate):

@@ -42,6 +42,9 @@ def main():
               d.get("newton_failed"))
         check("Q=%d 与公式偏差 <1%%" % Q,
               abs(st["Q"][-1] - Q) / Q < 0.01, st["Q"][-1])
+        check("Q=%d 自由态" % Q, st.get("regime") == "free", st.get("regime"))
+        check("Q=%d 自由态 σ=1" % Q, abs(float(st.get("sigma") or 0) - 1.0) < 1e-9,
+              st.get("sigma"))
         check("Q=%d 堰上水头关系 <2%%" % Q,
               abs(qf - Q) / Q < 0.02, qf)
         check("Q=%d 水量守恒 <0.5%%" % Q,
@@ -52,17 +55,14 @@ def main():
     hi = run(10, zs=0.8, hd=1.8)["structures"][-1]["hu"][-1]
     check("堰顶抬高后上游水位上升", hi > lo + 0.3, (lo, hi))
 
-    # 3) 淹没出流：下游高水位 → 堰上水位抬高、淹没系数 <1
-    free_hu = run(10, zs=0.5, hd=1.5)["structures"][-1]["hu"][-1]
-    r = run(10, zs=0.5, hd=2.2)
+    # 3) 高尾水：当前缓流模块明确降级为过水断面，不伪装成“淹没堰”
+    r = run(10, zs=0.5, hd=3.8)
     st = r["structures"][-1]
-    check("淹没时堰上水位抬高", st["hu"][-1] > free_hu + 0.01, (free_hu, st["hu"][-1]))
-    check("流态判为 submerged", st.get("regime") == "submerged", st.get("regime"))
-    check("淹没系数 <1", (st.get("sigma") or 1.0) < 0.99, st.get("sigma"))
-    check("淹没工况仍收敛", r["diagnostics"].get("status") == "ok",
+    check("高尾水标为 passive", st.get("passive") is True, st.get("passive"))
+    check("高尾水计数", r["diagnostics"].get("weir_passive_count") == 1,
+          r["diagnostics"].get("weir_passive_count"))
+    check("高尾水仍可算渠道演进", r["diagnostics"].get("status") == "ok",
           r["diagnostics"].get("status"))
-    check("淹没工况水量", r["diagnostics"].get("mass_err", 1) < 0.005,
-          r["diagnostics"].get("mass_err"))
 
     # 4) 闸 + 堰混排
     g = dict(type="gate", s=500, b_g=5, z_s=0, mu=0.62, a0=1.0, a_end=0.6,

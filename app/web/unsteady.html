@@ -730,6 +730,9 @@ async function runCase(){
     if(!r.ok){ setMsg("计算失败：" + (r.error || "未知原因"), "err"); return; }
     last = r.result;
     last.ms = performance.now() - t0;
+    if((last.diagnostics || {}).weir_passive_count > 0){
+      setMsg("宽顶堰被高尾水淹没，当前已按过水断面处理：堰不参与水力，堰率定曲线/流量显示仅作参考。", "warn");
+    }
     if(structs.length && last.structures){
       last.structures.forEach((s, i)=>{
         const src = structs[i] || {};
@@ -1376,6 +1379,9 @@ function applyGatePatch(g){
 function switchView(v){
   const promo = $("#promoSchedule");
   if(promo) promo.style.display = (v === "schedule") ? "none" : "";
+  if(v === "schedule" && currentStructures && currentStructures().length){
+    setMsg("调度页目前只支持闸门方案；宽顶堰不会参与调度计算，请知悉。", "warn");
+  }
   const ev = document.querySelector(".wrap");
   const sv = $("#scheduleView");
   const mb = document.querySelector(".modebar");
@@ -2226,7 +2232,8 @@ async function refreshHnHint(){
       ? "上游已回到正常水深（回水长度约 " + (r.backwater_len/1000).toFixed(2) + " km，未及渠首）"
       : "→ 上游 <b>" + r.h_up.toFixed(3) + " m</b>（抬升 " + (r.rise_up>=0?"+":"") + r.rise_up.toFixed(3) +
         " m），回水长度约 " + (r.backwater_len/1000).toFixed(2) + " km";
-    hint.innerHTML = "已给 <b>" + r.h_dn.toFixed(3) + " m</b>（较正常水深 " + sign + d.toFixed(3) + " m）" + upTxt;
+    hint.innerHTML = "已给 <b>" + r.h_dn.toFixed(3) + " m</b>（较正常水深 " + sign + d.toFixed(3) + " m）" + upTxt +
+      (currentStructures().length ? "；<b>此提示不含闸/堰，仅作无结构渠道参考</b>" : "");
   }
 }
 
@@ -2253,6 +2260,7 @@ async function previewBackwater(){
   box.style.display = "block";
   const d = r.h_dn - r.h_n;
   txt.innerHTML =
+    (currentStructures().length ? "<b>不含闸/堰的参考：</b>" : "") +
     "下游 <b>" + r.h_dn.toFixed(3) + " m</b>（正常水深 " + r.h_n.toFixed(3) + " m）→ " +
     "上游 <b>" + r.h_up.toFixed(3) + " m</b>，沿程最大变化 " + (d>=0?"+":"") + d.toFixed(3) + " m；" +
     "回水影响长度约 <b>" + (r.backwater_len/1000).toFixed(2) + " km</b>；型线 " +
@@ -2789,7 +2797,8 @@ function drawWeirGate(R, g){
     note.innerHTML = "宽顶堰 " + Math.round(g.x) + " m，堰宽 " + g.b_w + " m，m=" + g.m +
       "；堰顶 " + g.z_s + " m；当前状态 " + (g.regime || "—") +
       "，σ=" + g.sigma + "，H0=" + g.H0 + " m；最终过堰 Q=" +
-      (Q.length ? Q[Q.length - 1].toFixed(2) : "—") + " m³/s。";
+      (Q.length ? Q[Q.length - 1].toFixed(2) : "—") + " m³/s。" +
+      (g.passive ? " <b style='color:#b06a1f'>（堰被高尾水淹没，已按过水断面处理，未参与水力）</b>" : "");
   }
 }
 
@@ -2798,6 +2807,18 @@ function drawWeirRate(R){
   const card = $("#weirRateCard");
   if(card) card.style.display = arr.length ? "" : "none";
   if(!arr.length) return;
+  if(arr[0].passive){
+    const cv=$("#cWeirRate");
+    if(cv){
+      const {ctx,w,h}=setup(cv,280);
+      ctx.clearRect(0,0,w,h);
+      ctx.fillStyle="#b06a1f"; ctx.font="13px sans-serif"; ctx.textAlign="center";
+      ctx.fillText("该堰被高尾水淹没，已按过水断面处理；堰未参与水力，率定曲线不适用。", w/2, h/2);
+    }
+    const note=$("#weirRateNote");
+    if(note) note.textContent="堰被忽略：当前只算渠道演进，不能按率定曲线读取过堰流量。";
+    return;
+  }
   const g = arr[0];
   const cv = $("#cWeirRate");
   if(!cv) return;

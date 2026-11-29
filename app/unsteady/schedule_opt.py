@@ -83,7 +83,8 @@ def _md_table(rows):
     return "\n".join(lines)
 
 
-def _template(rows, max_stage, recommend, relax, robust, pareto_flags):
+def _template(rows, max_stage, recommend, relax, robust, pareto_flags,
+              suggest_gate_b=None):
     if recommend is None:
         if relax and all(not x["feasible_any"] for x in relax):
             min_h = min(r["hmax"] for r in rows)
@@ -279,9 +280,11 @@ def optimize(base, text="", max_stage=None, steps=7, use_ai=False, refine=True):
         if not tb:
             fallback = False
         else:
-            explanation = _template(rows, max_stage, recommend, relax, robust, pareto)
+            explanation = _template(rows, max_stage, recommend, relax, robust, pareto,
+                            suggest_gate_b)
     else:
-        explanation = _template(rows, max_stage, recommend, relax, robust, pareto)
+        explanation = _template(rows, max_stage, recommend, relax, robust, pareto,
+                            suggest_gate_b)
     if recommend is None and suggest_gate_b:
         explanation += (" 也可把闸宽从 %.1f m 加宽到 %.1f m（全开时闸上约 %.2f m）。"
                         % (suggest_gate_b["from"], suggest_gate_b["to"],
