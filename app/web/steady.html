@@ -45,6 +45,8 @@
   .chatLog .a{color:var(--ink);background:#eef5fb;border-radius:6px;padding:6px 8px;margin:4px 0;}
   .chatInput{display:flex;gap:6px;margin-top:8px;}
   .chatInput input{flex:1;padding:7px 8px;border:1px solid #cfdae6;border-radius:6px;font:12.5px inherit;}
+  .sliderRow{display:flex;align-items:center;gap:9px;padding:2px 15px 12px;color:var(--sub);font-size:12px;}
+  .sliderRow input[type=range]{flex:1;accent-color:#2e6da4;}
   .chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:7px;}
   .chips button{background:#f0f5fa;color:var(--sub);border:1px solid var(--line);font-size:11.5px;padding:4px 8px;}
   .leftCol{display:flex;flex-direction:column;}
@@ -131,6 +133,11 @@
     <section class="card">
       <h2>① 复合纵剖面 <span class="tag">堰顶 → 急流 → 水跃 → 缓流 → 闸</span></h2>
       <div class="canvasBox"><canvas id="cProfile" height="340"></canvas></div>
+      <div class="sliderRow">
+        <span>开度 a</span>
+        <input id="aRange" type="range" min="0.05" max="3" step="0.01" value="1.20">
+        <b id="aVal" style="min-width:54px;color:#17324d;">1.20 m</b>
+      </div>
       <div class="legend">
         <span><i style="background:var(--blue)"></i>缓流段</span>
         <span><i style="background:var(--orange)"></i>急流段</span>
@@ -465,6 +472,8 @@ async function doInverse(){
     return;
   }
   $("#ga").value=(+r.a).toFixed(3);
+  $("#aRange").value=Math.max(0.05,Math.min(3,+r.a));
+  $("#aVal").textContent=(+r.a).toFixed(3)+" m";
   $("#verdict").className="verdict ok";
   $("#verdict").textContent="目标跃首 "+fmt(r.x_target,1)+" m：所需开度 a="+fmt(r.a,3)+
     " m；回代跃首 "+fmt(r.x_forward,1)+" m。";
@@ -478,6 +487,23 @@ function setMode(m){
   $("#targetField").style.display=(m==="inverse")?"":"none";
   $("#runBtn").textContent=(m==="forward")?"正算水跃":"反算开度";
 }
+let sliderTimer=null;
+async function quickForward(){
+  const r=await post("/api/steady/jump",payload());
+  render(r);
+}
+$("#aRange").addEventListener("input",e=>{
+  const v=+e.target.value;
+  $("#ga").value=v.toFixed(2);
+  $("#aVal").textContent=v.toFixed(2)+" m";
+  clearTimeout(sliderTimer);
+  sliderTimer=setTimeout(quickForward,120);
+});
+$("#ga").addEventListener("input",e=>{
+  const v=+e.target.value; if(!isFinite(v))return;
+  $("#aRange").value=Math.max(0.05,Math.min(3,v));
+  $("#aVal").textContent=v.toFixed(2)+" m";
+});
 $("#mFwd").addEventListener("click",()=>setMode("forward"));
 $("#mInv").addEventListener("click",()=>setMode("inverse"));
 $("#runBtn").addEventListener("click",()=>{ mode==="forward"?doForward():doInverse(); });
