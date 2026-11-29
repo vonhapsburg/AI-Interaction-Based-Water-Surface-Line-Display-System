@@ -257,6 +257,12 @@
   .kv div{display:flex;justify-content:space-between;gap:8px;padding:4px 0;border-bottom:1px dashed var(--line2);}
   .kv span:first-child{color:var(--faint);}
   .kv span:last-child{font-variant-numeric:tabular-nums;font-weight:600;}
+  .formulaGrid{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;}
+  .fx{background:#f8fbfe;border:1px solid var(--line2);border-radius:8px;padding:9px 11px;}
+  .fx b{display:block;font-size:12px;margin-bottom:4px;color:var(--text);}
+  .fx code{display:block;background:#eef5fb;border-radius:5px;padding:5px 6px;color:#1f4e79;font-size:12px;line-height:1.7;white-space:nowrap;overflow:auto;}
+  .fx small{display:block;color:var(--faint);font-size:11px;margin-top:4px;line-height:1.5;}
+  @media(max-width:1100px){.formulaGrid{grid-template-columns:1fr;}}
   details.mech{margin-top:12px;border-top:1px solid var(--line2);padding-top:10px;}
   details.mech summary{
     cursor:pointer;font-size:12.5px;color:var(--accent2);list-style:none;outline:none;
@@ -498,6 +504,23 @@
         </div>
       </div>
     </div>
+
+    <section class="card" style="margin-top:14px;">
+      <div class="card-h">公式与判别要点 <span class="tag">恒定流内核：曼宁 → 临界 → 渐变流 → 水跃</span></div>
+      <div class="card-b">
+        <div class="formulaGrid">
+          <div class="fx"><b>曼宁公式</b><code>Q = A·R<sup>2/3</sup>·i<sup>1/2</sup> / n</code><small>R=A/P；用于正常水深与沿程损失。</small></div>
+          <div class="fx"><b>正常水深 h<sub>0</sub></b><code>Q = A(h<sub>0</sub>)·R(h<sub>0</sub>)<sup>2/3</sup>·i<sub>0</sub><sup>1/2</sup>/n</code><small>均匀流条件；i<sub>0</sub> 与 i<sub>c</sub> 比较判缓坡/陡坡。</small></div>
+          <div class="fx"><b>临界水深 h<sub>c</sub></b><code>Fr<sup>2</sup> = Q<sup>2</sup>T/(gA<sup>3</sup>) = 1</code><small>Fr&lt;1 缓流，Fr&gt;1 急流；h<sub>c</sub> 是控制断面判据。</small></div>
+          <div class="fx"><b>比能</b><code>E = h + αv<sup>2</sup>/(2g) = h + αQ<sup>2</sup>/(2gA<sup>2</sup>)</code><small>急流/缓流支、临界比能最小。</small></div>
+          <div class="fx"><b>渐变流方程</b><code>dh/dx = (i<sub>0</sub> − S<sub>f</sub>)/(1 − Fr<sup>2</sup>)</code><small>M/S/C/H/A 十二型水面线的统一方程。</small></div>
+          <div class="fx"><b>十二型分区</b><code>缓坡 M1/M2/M3；陡坡 S1/S2/S3；临界 C1/C3；平坡 H2/H3；负坡 A2/A3</code><small>由 h 与 h<sub>0</sub>、h<sub>c</sub> 的相对位置判别。</small></div>
+          <div class="fx"><b>水跃共轭</b><code>h<sub>2</sub> = h<sub>1</sub>/2·(√(1+8Fr<sub>1</sub><sup>2</sup>) − 1)</code><small>矩形断面；梯形用动量函数 M(h) 求根。</small></div>
+          <div class="fx"><b>跃长与损失</b><code>L<sub>j</sub> = 6.9(h<sub>2</sub>−h<sub>1</sub>)；ΔE = (h<sub>2</sub>−h<sub>1</sub>)<sup>3</sup>/(4h<sub>1</sub>h<sub>2</sub>)</code><small>跃型按 Fr<sub>1</sub> 分档；损失用于消能率。</small></div>
+          <div class="fx"><b>水面线衔接</b><code>堰/闸/跌水 = 局部控制断面；上下游分别积分</code><small>控制断面处 h、Q 连续或按结构关系跳跃。</small></div>
+        </div>
+      </div>
+    </section>
 
   </section>
 </div>

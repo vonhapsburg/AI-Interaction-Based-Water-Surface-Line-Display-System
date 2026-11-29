@@ -441,7 +441,7 @@ window.addEventListener("unhandledrejection", function(e){
               <div class="hintline" style="margin-top:4px;">不填则用上面的初始/终止开度与关闭时刻；至少两段才启用多段过程线。</div>
             </div>
           </div>
-          <div class="hintline">闸孔公式 Q = μ·b·a·√(2g·H)，以局部水头损失形式加入方程，闸前水面单调过渡。</div>
+          <div class="hintline">闸孔公式 Q = μ·b<sub>g</sub>·a·√(2g·H<sub>0</sub>)，以局部水头损失 Δh = Q|Q|/(2g(μ·b<sub>g</sub>·a)<sup>2</sup>) 加入方程；闸前水面单调过渡。</div>
         </div>
 
         <label class="gateToggle" style="margin-top:8px;"><input type="checkbox" id="gate2On"> 加第二座闸（联合演进）</label>
@@ -467,7 +467,7 @@ window.addEventListener("unhandledrejection", function(e){
             <div class="field"><label>堰顶高程 z_c (m)</label><input id="weirZ" type="number" step="0.1" value="0.5"></div>
             <div class="field"><label>堰流系数 m</label><input id="weirM" type="number" step="0.001" value="0.385"></div>
           </div>
-          <div class="hintline">堰顶为控制断面；自由出流 Q=m·b_w·√(2g)·H^(3/2)，淹没时按系数折减。下游水面低于堰顶属于急流，本模块会拒绝计算，请提高下游水位或改用淹没预设。</div>
+          <div class="hintline">堰顶为控制断面；自由出流 Q = m·b<sub>w</sub>·√(2g)·H<sub>0</sub><sup>3/2</sup>，淹没时按系数折减。下游水面低于堰顶属于急流，本模块会拒绝计算，请提高下游水位或改用淹没预设。</div>
         </div>
 
         <button id="run">计算</button>
@@ -576,7 +576,7 @@ window.addEventListener("unhandledrejection", function(e){
       <div class="card-h">⑥ 宽顶堰率定曲线 <span class="tag">自由/淹没 + 当前运行轨迹</span></div>
       <div class="card-b">
         <canvas id="cWeirRate" height="280"></canvas>
-        <div class="note" id="weirRateNote">实线=自由出流 Q=m·b·√(2g)·H^(3/2)；虚线=不同淹没比；彩色点=本次运行。</div>
+        <div class="note" id="weirRateNote">实线=自由出流 Q = m·b<sub>w</sub>·√(2g)·H<sub>0</sub><sup>3/2</sup>；虚线=不同淹没比；彩色点=本次运行。</div>
       </div>
     </section>
 
