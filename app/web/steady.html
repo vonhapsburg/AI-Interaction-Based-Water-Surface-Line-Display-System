@@ -318,11 +318,14 @@ function drawProfile(r){
   }
   if(!started){ctx.moveTo(X(xmin),Y(bed(xmin)+hu));}
   ctx.strokeStyle="#2e6da4"; ctx.lineWidth=2.4; ctx.stroke();
-  ctx.save(); ctx.setLineDash([5,3]); ctx.strokeStyle="#c9741f"; ctx.lineWidth=1.6;
+  // 堰顶跌水：从堰上水面连续过渡到堰脚，而不是一条竖线
+  const wl=Math.max(3, +$("#wl").value || 5);
   ctx.beginPath();
   ctx.moveTo(X(wx), Y(bed(wx)+hu));
-  ctx.lineTo(X(wx), Y(bed(wx)+r.h1));
-  ctx.stroke(); ctx.restore();
+  const wxm=X(wx+wl*0.55);
+  ctx.bezierCurveTo(wxm, Y(bed(wx)+hu), wxm, Y(bed(wx)+r.h1),
+                    X(wx+wl), Y(bed(wx)+r.h1));
+  ctx.strokeStyle="#c9741f"; ctx.lineWidth=2.4; ctx.stroke();
   ctx.fillStyle="#c9741f"; ctx.font="11px sans-serif"; ctx.textAlign="left";
   ctx.fillText("堰顶跌水", X(wx)+6, Y(bed(wx)+hu)-6);
 
@@ -398,20 +401,20 @@ function drawCurve(pts,target,basin){
   const px=pts.map(p=>p.x);
   const xmin=Math.min(basin[0]-10, Math.min(...px)-2);
   const xmax=Math.max(basin[1]+10, Math.max(...px)+2);
-  const amax=10;
+  const amax=Math.max(1, ...pts.map(p=>p.a));
   const X=v=>pad.l+(v-xmin)/(xmax-xmin||1)*(W-pad.l-pad.r);
   const Y=v=>H-pad.b-v/amax*(H-pad.t-pad.b);
   // 池区
   ctx.fillStyle="rgba(46,109,164,.10)";
   ctx.fillRect(X(basin[0]),pad.t,Math.max(2,X(basin[1])-X(basin[0])),H-pad.t-pad.b);
   // 可行点（跃尾也在池内）
-  const feas=pts.filter(p=>p.inside);
+  const feas=pts.filter(p=>p.inside && p.a<=aCtrl*1.02);
   if(feas.length){
     const amin=Math.min(...feas.map(p=>p.a)), amax2=Math.max(...feas.map(p=>p.a));
     ctx.fillStyle="rgba(47,125,84,.16)";
     ctx.fillRect(X(xmin),Y(amax2),W-pad.l-pad.r,Math.max(2,Y(amin)-Y(amax2)));
     ctx.fillStyle="#2f7d54"; ctx.font="600 11.5px sans-serif"; ctx.textAlign="left";
-    ctx.fillText("可用开度窗口 "+( (amax2-amin)*100 ).toFixed(1)+" cm",pad.l+6,pad.t+13);
+    ctx.fillText("可控开度窗口 "+( (amax2-amin)*100 ).toFixed(1)+" cm",pad.l+6,pad.t+13);
   }
   if(target!=null){
     ctx.save();ctx.setLineDash([5,4]);ctx.strokeStyle="#2f7d54";
@@ -424,7 +427,7 @@ function drawCurve(pts,target,basin){
   const flush=()=>{
     if(seg.length<2){seg=[];return;}
     ctx.beginPath();seg.forEach((p,i)=>{i?ctx.lineTo(X(p.x),Y(p.a)):ctx.moveTo(X(p.x),Y(p.a));});
-    ctx.strokeStyle="#2e6da4";ctx.lineWidth=2.4;ctx.stroke();
+    ctx.strokeStyle="#1f4e79";ctx.lineWidth=3;ctx.stroke();
     seg=[];
   };
   pts.forEach(p=>{
@@ -604,8 +607,14 @@ async function doForward(){
   const r=await post("/api/steady/jump",payload());
   render(r);
   const pts=[], curA=+$("#ga").value;
-  for(let k=0;k<=36;k++){
-    const a=0.05+(10-0.05)*k/36;
+  const ac=Math.max(0.2, aCtrl||1.2);
+  const as=[];
+  // 精细控制段：加密采样，才能看出跃位随开度变化
+  for(let k=0;k<=28;k++) as.push(0.05+(ac*0.98-0.05)*k/28);
+  // 闸门脱离段：少量点，展示不再变化
+  for(let k=1;k<=5;k++) as.push(ac+(2.6*ac-ac)*k/5);
+  as.push(curA);
+  for(const a of as){
     const rr=await post("/api/steady/jump",Object.assign(payload(),{gate_a:a}));
     if(rr.ok && rr.xj!=null){
       pts.push({a:a,x:rr.xj,tail:rr.tail_x,inside:rr.pool_verdict==="inside",

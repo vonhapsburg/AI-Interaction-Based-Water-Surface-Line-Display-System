@@ -450,10 +450,6 @@
       </div>
     </section>
 
-    <section class="card">
-      <div class="card-h">历史记录 <span class="tag">点击回放</span></div>
-      <div class="hist" id="histBox"><div class="empty">暂无记录。</div></div>
-    </section>
 
   </aside>
 
@@ -522,6 +518,25 @@
       </div>
     </section>
 
+
+    <section class="card" style="margin-top:14px;">
+      <div class="card-h">判断依据 <span class="tag">h 与 h₀、h_c 的相对位置</span></div>
+      <div class="card-b">
+        <div class="formulaGrid">
+          <div class="fx"><b>缓坡 i₀ &lt; i_c</b><code>h &gt; h₀ → M1；h₀ &gt; h &gt; h_c → M2；h &lt; h_c → M3</code><small>M1 壅水、M2 降水、M3 急流。</small></div>
+          <div class="fx"><b>陡坡 i₀ &gt; i_c</b><code>h &gt; h_c → S1；h_c &gt; h &gt; h₀ → S2；h &lt; h₀ → S3</code><small>控制断面在坡折/出口处。</small></div>
+          <div class="fx"><b>临界/平坡/负坡</b><code>C1/C3；H2/H3；A2/A3</code><small>临界坡无 h₀ 与 h_c 的上下关系，按支线判别。</small></div>
+          <div class="fx"><b>控制断面</b><code>堰/闸/跌水/坡折 → h、Q 的局部关系</code><small>上下游分别积分，在控制断面衔接。</small></div>
+          <div class="fx"><b>水跃</b><code>θ(h₁)=θ(h₂)，θ 为动量函数</code><small>跃前 Fr₁ 决定跃型、跃长与消能率。</small></div>
+          <div class="fx"><b>判别顺序</b><code>坡型 → 控制断面 → 分区 → 水面线</code><small>先定坡型，再找控制，最后选 M/S/C/H/A 支线。</small></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card" style="margin-top:14px;">
+      <div class="card-h">历史记录 <span class="tag">点击回放</span></div>
+      <div class="hist" id="histBox"><div class="empty">暂无记录。</div></div>
+    </section>
   </section>
 </div>
 
