@@ -47,6 +47,7 @@
   .chatInput input{flex:1;padding:7px 8px;border:1px solid #cfdae6;border-radius:6px;font:12.5px inherit;}
   .sliderRow{display:flex;align-items:center;gap:9px;padding:2px 15px 12px;color:var(--sub);font-size:12px;}
   .sliderRow input[type=range]{flex:1;accent-color:#2e6da4;}
+  .sliderTicks{display:flex;justify-content:space-between;padding:0 15px 10px 78px;color:var(--faint);font-size:10.5px;}
   .chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:7px;}
   .chips button{background:#f0f5fa;color:var(--sub);border:1px solid var(--line);font-size:11.5px;padding:4px 8px;}
   .leftCol{display:flex;flex-direction:column;}
@@ -149,9 +150,14 @@
       <div class="canvasBox"><canvas id="cProfile" height="340"></canvas></div>
       <div class="sliderRow">
         <span>开度 a</span>
-        <input id="aRange" type="range" min="0.80" max="5.00" step="0.005" value="1.20">
+        <input id="aRange" type="range" min="0" max="1000" step="1" value="700">
         <b id="aVal" style="min-width:54px;color:#17324d;">1.20 m</b>
         <span id="liveMsg" style="font-size:11.5px;color:#8a5a12;"></span>
+      </div>
+      <div class="sliderTicks">
+        <span id="tickLo">工作段</span>
+        <span id="tickCtrl">闸门临界</span>
+        <span id="tickHi">全开 / 脱离水面</span>
       </div>
       <div class="legend">
         <span><i style="background:var(--blue)"></i>缓流段</span>
@@ -509,9 +515,15 @@ function render(r){
     return;
   }
   lastRes=r;
+  if(r.a_ctrl){
+    aCtrl=+r.a_ctrl;
+    aLo=Math.max(0.05,0.55*aCtrl);
+    aHi=Math.max(2.5*aCtrl,aCtrl+0.8);
+    updateSliderScale();
+  }
   const _av=+$("#ga").value;
   if(isFinite(_av)){
-    $("#aRange").value=Math.max(0.80,Math.min(5.00,_av));
+    $("#aRange").value=aToSlider(_av);
     $("#aVal").textContent=_av.toFixed(3)+" m";
   }
   kpis.innerHTML=[
@@ -582,6 +594,22 @@ function setMode(m){
   $("#targetField").style.display=(m==="inverse")?"":"none";
   $("#runBtn").textContent=(m==="forward")?"正算水跃":"反算开度";
 }
+let aCtrl=1.23, aLo=0.65, aHi=3.20;
+const SPLIT=0.70;
+function sliderToA(v){
+  const t=Math.max(0,Math.min(1000,+v))/1000;
+  if(t<=SPLIT) return aLo+(aCtrl-aLo)*(t/SPLIT);
+  return aCtrl+(aHi-aCtrl)*((t-SPLIT)/(1-SPLIT));
+}
+function aToSlider(a){
+  if(a<=aCtrl) return Math.round(1000*SPLIT*(a-aLo)/Math.max(aCtrl-aLo,1e-9));
+  return Math.round(1000*(SPLIT+(1-SPLIT)*(a-aCtrl)/Math.max(aHi-aCtrl,1e-9)));
+}
+function updateSliderScale(){
+  $("#tickLo").textContent="精细控制 "+aLo.toFixed(2)+"–"+aCtrl.toFixed(2)+" m";
+  $("#tickCtrl").textContent="a_ctrl="+aCtrl.toFixed(2)+" m";
+  $("#tickHi").textContent="全开演示 → "+aHi.toFixed(2)+" m";
+}
 let sliderTimer=null;
 async function quickForward(){
   const r=await post("/api/steady/jump",payload());
@@ -593,7 +621,7 @@ async function quickForward(){
        : "a="+fmt(+$("#ga").value,3)+" m：跃首 "+fmt(r.xj,1)+"，跃尾 "+fmt(r.tail_x,1)+" m");
 }
 $("#aRange").addEventListener("input",e=>{
-  const v=+e.target.value;
+  const v=sliderToA(e.target.value);
   $("#ga").value=v.toFixed(3);
   $("#aVal").textContent=v.toFixed(3)+" m";
   $("#liveMsg").textContent="计算中…";
@@ -602,7 +630,7 @@ $("#aRange").addEventListener("input",e=>{
 });
 $("#ga").addEventListener("input",e=>{
   const v=+e.target.value; if(!isFinite(v))return;
-  $("#aRange").value=Math.max(0.80,Math.min(5.00,v));
+  $("#aRange").value=aToSlider(v);
   $("#aVal").textContent=v.toFixed(3)+" m";
 });
 $("#mFwd").addEventListener("click",()=>setMode("forward"));
@@ -645,6 +673,7 @@ $("#aiInput").addEventListener("keydown",e=>{ if(e.key==="Enter"){e.preventDefau
 document.querySelectorAll("#askChips button").forEach(b=>b.addEventListener("click",()=>askAI(b.dataset.q)));
 
 setMode("forward");
+updateSliderScale();
 doForward();
 window.addEventListener("resize",()=>{ if(lastRes) drawProfile(lastRes); });
 </script>

@@ -183,6 +183,9 @@ def solve(Q, b=6.0, m=0.0, n=0.015, i0=0.001, L=3000.0,
     h_gate_orifice = gate_sill + Q * Q / (2.0 * G * (gate_mu * gate_bw * max(gate_a, 1e-4)) ** 2)
     _hn = normal_depth(Q, b, m, n, i0)
     gate_controlled = bool(_hn is None or h_gate_orifice > _hn + 1e-6)
+    a_ctrl = None
+    if _hn and _hn > gate_sill + 1e-6 and gate_mu > 0 and gate_bw > 0:
+        a_ctrl = Q / (gate_mu * gate_bw * math.sqrt(2.0 * G * (_hn - gate_sill)))
     h_gate = h_gate_orifice
     if _hn and h_gate < _hn:
         h_gate = _hn
@@ -280,6 +283,7 @@ def solve(Q, b=6.0, m=0.0, n=0.015, i0=0.001, L=3000.0,
         "gate_a": gate_a, "h_gate": h_gate,
         "h_gate_orifice": h_gate_orifice,
         "gate_controlled": gate_controlled,
+        "a_ctrl": a_ctrl,
         "basin": [basin_x0, basin_x1],
         "profile": {"x": x_s, "h": h_s, "x_tw": x_t, "h_tw": h_t},
     }
