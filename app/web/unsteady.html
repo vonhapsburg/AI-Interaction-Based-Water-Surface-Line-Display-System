@@ -1068,11 +1068,18 @@ function drawLoop(R){
     const xF = X(Q[iF]), yF = Y(H[iF]);
     // 标签引到空白处，避免两个数字叠在一起
     let y1 = yR - 30, y2 = yF + 34;
-    if(Math.abs(y1 - y2) < 18){ y1 -= 16; y2 += 16; }
-    y1 = Math.max(pad.t + 10, Math.min(y1, h - pad.b - 6));
-    y2 = Math.max(pad.t + 10, Math.min(y2, h - pad.b - 6));
-    const x1 = Math.min(xR + 14, w - pad.r - 78);
-    const x2 = Math.min(xF + 14, w - pad.r - 78);
+    if(Math.abs(y1 - y2) < 28){ y1 -= 22; y2 += 22; }
+    y1 = Math.max(pad.t + 14, Math.min(y1, h - pad.b - 8));
+    y2 = Math.max(pad.t + 14, Math.min(y2, h - pad.b - 8));
+    const x1 = Math.min(xR + 14, w - pad.r - 82);
+    const x2 = Math.min(xF + 14, w - pad.r - 82);
+    const tag = (txt, x, y, color) => {
+      ctx.font = "600 11px sans-serif"; ctx.textAlign = "left";
+      const tw = ctx.measureText(txt).width;
+      ctx.fillStyle = "rgba(255,255,255,.88)";
+      ctx.fillRect(x - 3, y - 12, tw + 6, 16);
+      ctx.fillStyle = color; ctx.fillText(txt, x, y);
+    };
 
     ctx.save(); ctx.strokeStyle = "#c9741f"; ctx.lineWidth = 1; ctx.setLineDash([3,2]);
     ctx.beginPath(); ctx.moveTo(xR, yR); ctx.lineTo(x1 - 2, y1 + 4); ctx.stroke(); ctx.restore();
@@ -1081,11 +1088,10 @@ function drawLoop(R){
 
     ctx.fillStyle = "#c9741f";
     ctx.beginPath(); ctx.arc(xR, yR, 3.5, 0, Math.PI*2); ctx.fill();
-    ctx.font = "600 11px sans-serif"; ctx.textAlign = "left";
-    ctx.fillText("涨水 h=" + H[iR].toFixed(3), x1, y1);
+    tag("涨水 h=" + H[iR].toFixed(3), x1, y1, "#c9741f");
     ctx.fillStyle = "#2f7d54";
     ctx.beginPath(); ctx.arc(xF, yF, 3.5, 0, Math.PI*2); ctx.fill();
-    ctx.fillText("落水 h=" + H[iF].toFixed(3), x2, y2);
+    tag("落水 h=" + H[iF].toFixed(3), x2, y2, "#2f7d54");
   }
   let ipk=0; Q.forEach((q,i)=>{ if(q>Q[ipk]) ipk=i; });
   ctx.fillStyle = "#b23c4a";
