@@ -64,6 +64,7 @@
   <a href="/">← 返回恒定流系统</a>
 </header>
 
+<div id="chartTip" style="position:fixed;display:none;z-index:99999;background:#17324d;color:#fff;font-size:11.5px;line-height:1.5;padding:6px 8px;border-radius:6px;pointer-events:none;white-space:pre;"></div>
 <div class="wrap">
   <div class="leftCol">
     <section class="card" id="formCard">
@@ -101,7 +102,7 @@
     </section>
 
     <section class="card" id="aiCard">
-      <h2>AI 参谋 <span class="tag">DeepSeek · 结果可追溯</span>
+      <h2>对话交互 · AI 参谋 <span class="tag">DeepSeek · 结果可追溯</span>
         <button id="aiMax" class="maxBtn" type="button" title="放大/还原">⤢</button></h2>
       <div class="body">
         <div class="chatLog" id="chatLog">
@@ -130,13 +131,23 @@
   </div>
 
   <div>
+    <section class="card" id="resultCard">
+      <h2>判定与结果 <span class="tag">先看结论，再看图</span></h2>
+      <div class="body">
+        <div class="result" id="kpis"></div>
+        <div id="verdict" class="verdict warn">等待计算</div>
+        <div class="note" id="detail"></div>
+      </div>
+    </section>
+
     <section class="card">
       <h2>① 复合纵剖面 <span class="tag">堰顶 → 急流 → 水跃 → 缓流 → 闸</span></h2>
       <div class="canvasBox"><canvas id="cProfile" height="340"></canvas></div>
       <div class="sliderRow">
         <span>开度 a</span>
-        <input id="aRange" type="range" min="0.05" max="3" step="0.01" value="1.20">
+        <input id="aRange" type="range" min="0.80" max="1.50" step="0.005" value="1.20">
         <b id="aVal" style="min-width:54px;color:#17324d;">1.20 m</b>
+        <span id="liveMsg" style="font-size:11.5px;color:#8a5a12;"></span>
       </div>
       <div class="legend">
         <span><i style="background:var(--blue)"></i>缓流段</span>
@@ -158,14 +169,7 @@
       <div class="canvasBox"><canvas id="cCurve" height="270"></canvas></div>
     </section>
 
-    <section class="card">
-      <h2>③ 判定与结果</h2>
-      <div class="body">
-        <div class="result" id="kpis"></div>
-        <div id="verdict" class="verdict warn">等待计算</div>
-        <div class="note" id="detail"></div>
-      </div>
-    </section>
+
   </div>
 </div>
 
@@ -191,6 +195,29 @@ async function post(path,obj){
   return await r.json();
 }
 function fmt(v,n=2){ return v==null || !isFinite(v) ? "—" : (+v).toFixed(n); }
+
+const chartTip=$("#chartTip");
+function bindChartTip(cv){
+  if(!cv || cv._tipBound) return;
+  cv._tipBound=true;
+  cv.addEventListener("mousemove",e=>{
+    if(!cv._tip) return;
+    const rect=cv.getBoundingClientRect();
+    const txt=cv._tip(e.clientX-rect.left,e.clientY-rect.top);
+    if(!txt){chartTip.style.display="none";return;}
+    chartTip.textContent=txt;chartTip.style.display="block";
+    chartTip.style.left=(e.clientX+14)+"px";chartTip.style.top=(e.clientY+12)+"px";
+  });
+  cv.addEventListener("mouseleave",()=>{chartTip.style.display="none";});
+}
+function drawNoJump(r){
+  const cv=$("#cProfile"),ctx=cv.getContext("2d");
+  const dpr=window.devicePixelRatio||1,W=cv.clientWidth,H=340;
+  cv.width=W*dpr;cv.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,W,H);
+  ctx.fillStyle="#8b98a6";ctx.font="14px sans-serif";ctx.textAlign="center";
+  ctx.fillText("当前开度下没有稳定水跃；请调整开度或池位",W/2,H/2);
+  bindChartTip(cv);
+}
 
 function drawProfile(r){
   const cv=$("#cProfile"), ctx=cv.getContext("2d");
@@ -285,6 +312,16 @@ function drawProfile(r){
   ctx.fillText("里程 (m)",(pad.l+W-pad.r)/2,H-6);
   ctx.save(); ctx.translate(12,(pad.t+H-pad.b)/2); ctx.rotate(-Math.PI/2);
   ctx.fillText("高程 (m)",0,0); ctx.restore();
+  cv._tip=(mx)=>{
+    const xv=xmin+(mx-pad.l)/(W-pad.l-pad.r)*(xmax-xmin);
+    if(xv<xmin||xv>xmax)return null;
+    let best=0,bd=1e9;
+    r.profile.x.forEach((v,i)=>{const d=Math.abs(v-xv);if(d<bd){bd=d;best=i;}});
+    const h=r.profile.h[best];
+    return "x = "+xv.toFixed(1)+" m\n水深 h = "+h.toFixed(3)+" m\n高程 z = "+
+      (bed(r.profile.x[best])+h).toFixed(3)+" m";
+  };
+  bindChartTip(cv);
 }
 
 function drawCurve(pts,target,basin){
@@ -349,6 +386,15 @@ function drawCurve(pts,target,basin){
   for(let k=0;k<=5;k++){const v=xmin+(xmax-xmin)*k/5;ctx.fillText(v.toFixed(0),X(v),H-pad.b+15);}
   ctx.fillText("跃首位置 x_j (m)",(pad.l+W-pad.r)/2,H-8);
   ctx.save();ctx.translate(12,(pad.t+H-pad.b)/2);ctx.rotate(-Math.PI/2);ctx.fillText("闸门开度 a (m)",0,0);ctx.restore();
+  cv._tip=(mx)=>{
+    const xv=xmin+(mx-pad.l)/(W-pad.l-pad.r)*(xmax-xmin);
+    let best=null,bd=1e9;
+    pts.forEach(p=>{const d=Math.abs(p.x-xv);if(d<bd){bd=d;best=p;}});
+    if(!best||bd>5)return null;
+    return "跃首 x = "+best.x.toFixed(2)+" m\n开度 a = "+best.a.toFixed(3)+" m\n"+
+      (best.inside?"跃尾在池内":"跃尾出池/无解");
+  };
+  bindChartTip(cv);
   // 灵敏度/窗口文字
   if(feas.length>1){
     const fw=(Math.max(...feas.map(p=>p.a))-Math.min(...feas.map(p=>p.a)))*100;
@@ -394,10 +440,20 @@ function drawZoom(r){
   if(r.xj!=null){
     const xj=r.xj, tail=r.tail_x||xj+(r.Lj||0);
     ctx.fillStyle="rgba(178,60,74,.18)";ctx.fillRect(X(xj),pad.t,Math.max(3,X(tail)-X(xj)),H-pad.t-pad.b);
-    ctx.save();ctx.setLineDash([4,3]);ctx.strokeStyle="#b23c4a";ctx.lineWidth=2;
-    ctx.beginPath();ctx.moveTo(X(xj),Y(r.h1));ctx.lineTo(X(xj),Y(r.h2));ctx.stroke();ctx.restore();
+    ctx.strokeStyle="#b23c4a";ctx.lineWidth=4;
+    ctx.beginPath();ctx.moveTo(X(xj),Y(r.h1));ctx.lineTo(X(xj),Y(r.h2));ctx.stroke();
+    ctx.lineWidth=2;
+    ctx.beginPath();
+    ctx.moveTo(X(xj)-8,Y(r.h1));ctx.lineTo(X(xj)+8,Y(r.h1));
+    ctx.moveTo(X(xj)-8,Y(r.h2));ctx.lineTo(X(xj)+8,Y(r.h2));
+    ctx.stroke();
+    ctx.save();ctx.setLineDash([]);ctx.strokeStyle="#7a2f3a";ctx.lineWidth=1.5;
+    const rr=(Y(r.h2)-Y(r.h1))/6;
+    ctx.beginPath();
+    for(let k=0;k<=6;k++){const yy=Y(r.h1)+k*rr;const xx=X(xj)+(k%2?7:-7);k?ctx.lineTo(xx,yy):ctx.moveTo(xx,yy);}
+    ctx.stroke();ctx.restore();
     ctx.fillStyle="#b23c4a";ctx.font="600 11px sans-serif";ctx.textAlign="left";
-    ctx.fillText("h1="+fmt(r.h1,2)+" → h2="+fmt(r.h2,2)+"  Lj="+fmt(r.Lj,1)+"m",X(xj)+4,Y(r.h2)-8);
+    ctx.fillText("h1="+fmt(r.h1,2)+" → h2="+fmt(r.h2,2)+"  Lj="+fmt(r.Lj,1)+" m",X(xj)+12,Y(r.h2)-8);
   }
   // 池末线
   ctx.strokeStyle="#b06a1f";ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(X(bx1),pad.t);ctx.lineTo(X(bx1),H-pad.b);ctx.stroke();
@@ -408,6 +464,14 @@ function drawZoom(r){
   for(let k=0;k<=4;k++){const v=hmax*k/4;ctx.fillText(v.toFixed(1),pad.l-5,Y(v)+3);}
   ctx.textAlign="center";
   for(let k=0;k<=4;k++){const v=xa+(xb-xa)*k/4;ctx.fillText(v.toFixed(0),X(v),H-pad.b+15);}
+  cv._tip=(mx)=>{
+    const xv=xa+(mx-pad.l)/(W-pad.l-pad.r)*(xb-xa);
+    if(xv<xa||xv>xb)return null;
+    let h=null;
+    for(let i=0;i<r.profile.x.length;i++){if(r.profile.x[i]>=xv){h=r.profile.h[i];break;}}
+    return "x = "+xv.toFixed(1)+" m\n水深 h ≈ "+(h==null?"—":h.toFixed(3))+" m";
+  };
+  bindChartTip(cv);
 }
 
 function render(r){
@@ -416,10 +480,16 @@ function render(r){
     kpis.innerHTML="";
     $("#verdict").className="verdict bad";
     $("#verdict").textContent="不可行："+(r.error||"没有找到稳定水跃");
-    $("#detail").textContent="";
+    $("#detail").textContent="当前开度下没有形成稳定水跃；请拖动滑块或让 AI 推荐开度。";
+    drawNoJump(r);
     return;
   }
   lastRes=r;
+  const _av=+$("#ga").value;
+  if(isFinite(_av)){
+    $("#aRange").value=Math.max(0.80,Math.min(1.50,_av));
+    $("#aVal").textContent=_av.toFixed(3)+" m";
+  }
   kpis.innerHTML=[
     ["跃首",fmt(r.xj,1)+" m"],["跃尾",fmt(r.tail_x,1)+" m"],
     ["跃长 Lj",fmt(r.Lj,1)+" m"],["跃前 Fr1",fmt(r.Fr1,2)],
@@ -491,18 +561,22 @@ let sliderTimer=null;
 async function quickForward(){
   const r=await post("/api/steady/jump",payload());
   render(r);
+  $("#liveMsg").textContent = r.ok
+    ? "a="+fmt(+$("#ga").value,3)+" m：跃首 "+fmt(r.xj,1)+"，跃尾 "+fmt(r.tail_x,1)+" m"
+    : "无稳定水跃：请调整开度";
 }
 $("#aRange").addEventListener("input",e=>{
   const v=+e.target.value;
-  $("#ga").value=v.toFixed(2);
-  $("#aVal").textContent=v.toFixed(2)+" m";
+  $("#ga").value=v.toFixed(3);
+  $("#aVal").textContent=v.toFixed(3)+" m";
+  $("#liveMsg").textContent="计算中…";
   clearTimeout(sliderTimer);
-  sliderTimer=setTimeout(quickForward,120);
+  sliderTimer=setTimeout(quickForward,100);
 });
 $("#ga").addEventListener("input",e=>{
   const v=+e.target.value; if(!isFinite(v))return;
-  $("#aRange").value=Math.max(0.05,Math.min(3,v));
-  $("#aVal").textContent=v.toFixed(2)+" m";
+  $("#aRange").value=Math.max(0.80,Math.min(1.50,v));
+  $("#aVal").textContent=v.toFixed(3)+" m";
 });
 $("#mFwd").addEventListener("click",()=>setMode("forward"));
 $("#mInv").addEventListener("click",()=>setMode("inverse"));

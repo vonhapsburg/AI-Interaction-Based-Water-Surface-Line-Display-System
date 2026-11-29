@@ -944,6 +944,15 @@ class Handler(SimpleHTTPRequestHandler):
                          "basin": [bx0, bx1]}
                 act, a_val, res = None, None, None
                 if inverse:
+                    # “把跃尾调回池内”：目标不是池中心，而是池尾减跃长
+                    if ("跃尾" in text and bx1 is not None):
+                        try:
+                            _cur = _sj(**{k: v for k, v in params.items()
+                                          if k != "model"})
+                            if _cur.get("Lj"):
+                                target = float(bx1) - float(_cur["Lj"]) - 0.5
+                        except Exception:
+                            pass
                     kw = {k: v for k, v in params.items()
                           if k not in ("gate_a", "model")}
                     kw["x_target"] = target
@@ -961,9 +970,15 @@ class Handler(SimpleHTTPRequestHandler):
                 if res:
                     facts["result"] = {
                         "ok": res.get("ok"), "status": res.get("status"),
-                        "xj": res.get("xj"), "h1": res.get("h1"),
-                        "h2": res.get("h2"), "Fr1": res.get("Fr1"),
-                        "sigma": res.get("sigma"), "in_basin": res.get("in_basin"),
+                        "jump_head_x": res.get("xj"),
+                        "jump_tail_x": res.get("tail_x"),
+                        "h1": res.get("h1"), "h2": res.get("h2"),
+                        "Fr1": res.get("Fr1"),
+                        "in_basin": res.get("in_basin"),
+                        "pool_verdict": res.get("pool_verdict"),
+                        "margin_head": res.get("margin_head"),
+                        "margin_tail": res.get("margin_tail"),
+                        "required_pool": res.get("required_pool"),
                         "Lj": res.get("Lj")}
 
                 reply, used = "", False
@@ -972,14 +987,24 @@ class Handler(SimpleHTTPRequestHandler):
                         {"role": "system", "content":
                          "你是水力学与消能设计助手。根据给定计算结果，用中文给 2–3 句"
                          "工程建议；只能使用给定数据中的数字，不得编造；不可行时说明原因"
-                         "和可调整方向。不要输出 JSON。"},
+                         "和可调整方向。注意：jump_head_x 是跃首，jump_tail_x 是跃尾，"
+                         "两者不能混用；池尾余量用 margin_tail。"
+                         "严禁根据正算结果中的 sigma 推断安全余量。"
+                         "严禁建议加深消力池、加尾坎、跌坎、消力墩等本模型之外的措施；"
+                         "只能建议调开度、改目标池位或说明不可行。不要输出 JSON。"},
                         {"role": "user", "content":
                          "用户问题：" + text + "\n计算结果：" +
                          json.dumps(facts, ensure_ascii=False, default=float)},
                     ], max_tokens=520, temperature=0.35)
                     if isinstance(rep, dict) and rep.get("text"):
                         reply = str(rep["text"]).strip()
-                        used = True
+                        # 后处理：拦住模型外措施与正算 sigma 推断
+                        _bad = ("池深", "尾坎", "跌坎", "消力墩", "加宽池")
+                        if (not inverse and ("σ" in reply or "sigma" in reply.lower())) \
+                           or any(w in reply for w in _bad):
+                            reply = ""
+                        else:
+                            used = True
                 except Exception:
                     pass
                 if not reply:
@@ -995,6 +1020,11 @@ class Handler(SimpleHTTPRequestHandler):
                                     "在消力池内" if res.get("in_basin") else "不在消力池内"))
                     else:
                         reply = "当前工况没有找到稳定水跃。"
+                if res:
+                    reply = (reply.rstrip() + "\n（系统核算：跃首 %.1f m，跃尾 %.1f m，"
+                             "池尾余量 %.2f m。）"
+                             % (res.get("xj") or 0, res.get("tail_x") or 0,
+                                res.get("margin_tail") or 0))
                 return self._json({"ok": True, "act": act, "a": a_val,
                                    "reply": reply, "ai_used": used,
                                    "facts": facts})
